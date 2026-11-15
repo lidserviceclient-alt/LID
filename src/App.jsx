@@ -28,6 +28,7 @@ import Couriers from "./pages/Couriers.jsx";
 import TeamSettings from "./pages/settings/TeamSettings.jsx";
 import NotificationsSettings from "./pages/settings/NotificationsSettings.jsx";
 import SecuritySettings from "./pages/settings/SecuritySettings.jsx";
+import TechnicalSettings from "./pages/settings/TechnicalSettings.jsx";
 import { DEFAULT_SETTINGS_SECTION } from "./pages/settings/sections.js";
 import Inventory from "./pages/Inventory.jsx";
 import LogisticsLayout, { LogisticsLegacyRedirect } from "./pages/logistics/LogisticsLayout.jsx";
@@ -151,6 +152,7 @@ export default function App() {
           <Route path="equipe" element={<TeamSettings />} />
           <Route path="notifications" element={<NotificationsSettings />} />
           <Route path="securite" element={<SecuritySettings />} />
+          <Route path="techniques" element={<TechnicalSettings />} />
           <Route path="*" element={<Navigate to={DEFAULT_SETTINGS_SECTION} replace />} />
         </Route>
       </Route>

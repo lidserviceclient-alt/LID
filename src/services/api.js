@@ -1207,6 +1207,16 @@ export const backofficeApi = {
       headers: { Accept: "text/csv" }
     });
   },
+  // Paramètres techniques (surcharges en base ; valeur par défaut = application.yaml puis registre)
+  appSettings: () => request("/api/v1/backoffice/app-settings", { skipDedupe: true }),
+  appSettingsHistory: () => request("/api/v1/backoffice/app-settings/history", { skipDedupe: true }),
+  updateAppSetting: (key, value) =>
+    request(`/api/v1/backoffice/app-settings/${encodeURIComponent(key)}`, {
+      method: "PUT",
+      body: JSON.stringify({ value })
+    }),
+  resetAppSetting: (key) =>
+    request(`/api/v1/backoffice/app-settings/${encodeURIComponent(key)}`, { method: "DELETE" }),
   appConfig: () => request("/api/v1/backoffice/app-config"),
   updateAppConfig: (payload) =>
     request("/api/v1/backoffice/app-config", {
