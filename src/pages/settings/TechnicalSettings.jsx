@@ -88,12 +88,19 @@ function SettingRow({ setting, onSaved, onError }) {
 
   const save = () => {
     if (clientError) return;
-    if (setting.changeWarning && !window.confirm(`${setting.changeWarning}\n\nConfirmer le changement de « ${setting.label} » ?`)) return;
+    if (setting.critical) {
+      // Paramètre critique (argent) : confirmation explicite par saisie, en plus de l'avertissement.
+      const typed = window.prompt(
+        `${setting.changeWarning || "Paramètre critique."}\n\nCe changement est audité. Tapez CONFIRMER pour modifier « ${setting.label} » (${setting.value} -> ${`${draft}`.trim()}).`
+      );
+      if (`${typed ?? ""}`.trim().toUpperCase() !== "CONFIRMER") return;
+    } else if (setting.changeWarning && !window.confirm(`${setting.changeWarning}\n\nConfirmer le changement de « ${setting.label} » ?`)) return;
     run(() => backofficeApi.updateAppSetting(setting.key, `${draft}`.trim()));
   };
 
   const reset = () => {
     if (!window.confirm(`Rétablir « ${setting.label} » à sa valeur par défaut (${setting.defaultValue === "" ? "vide" : setting.defaultValue}) ?`)) return;
+    if (setting.critical && `${window.prompt("Paramètre critique : tapez CONFIRMER pour rétablir la valeur par défaut.") ?? ""}`.trim().toUpperCase() !== "CONFIRMER") return;
     run(() => backofficeApi.resetAppSetting(setting.key));
   };
 
@@ -123,7 +130,12 @@ function SettingRow({ setting, onSaved, onError }) {
     <div className="space-y-2 border-t border-border/60 pt-4 first:border-t-0 first:pt-0" data-setting-key={setting.key}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium text-foreground">{setting.label}</span>
-        <Badge label={overridden ? "Modifié" : "Par défaut"} variant={overridden ? "warning" : "neutral"} />
+        {setting.toFill ? (
+          <Badge label="À renseigner" variant="warning" />
+        ) : (
+          <Badge label={overridden ? "Modifié" : "Par défaut"} variant={overridden ? "warning" : "neutral"} />
+        )}
+        {setting.critical ? <Badge label="Critique" variant="destructive" /> : null}
       </div>
       {setting.description ? <p className="text-xs text-muted-foreground">{setting.description}</p> : null}
       <div className="grid items-start gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
@@ -202,7 +214,7 @@ export default function TechnicalSettings() {
 
       <SettingsCard
         title="Paramètres techniques"
-        description="Valeurs d'exploitation modifiables sans redéploiement. « Par défaut » : valeur de la configuration du serveur ; « Modifié » : valeur enregistrée ici. Aucun secret n'est stocké ici."
+        description="Valeurs d'exploitation modifiables sans redéploiement. « Par défaut » : valeur d'origine ; « Modifié » : valeur différente enregistrée ici ; « À renseigner » : valeur propre à votre environnement, à saisir une première fois. Aucun secret n'est stocké ici."
       >
         {loading ? <p className="text-sm text-muted-foreground">Chargement…</p> : null}
         <div role="tablist" aria-label="Groupes de paramètres" className="flex flex-wrap gap-2">
