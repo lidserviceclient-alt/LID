@@ -4,7 +4,6 @@
 const LEGACY_ACCESS_TOKEN_KEY = 'lid_access_token';
 export const SESSION_HINT_KEY = 'lid_session';
 export const AUTH_TOKEN_CHANGED_EVENT = 'lid:auth-token-changed';
-const SESSION_LOST_NOTICE_KEY = 'lid_session_lost_notice';
 
 let accessTokenInMemory = null;
 
@@ -23,22 +22,6 @@ try { localStorage.removeItem(LEGACY_ACCESS_TOKEN_KEY); } catch { /* sans incide
 export const hasSessionHint = () => {
   try {
     return localStorage.getItem(SESSION_HINT_KEY) === '1';
-  } catch {
-    return false;
-  }
-};
-
-/** Memorise (onglet courant) qu'une session ouverte n'a pas pu etre restauree, pour l'expliquer a l'utilisateur. */
-export const markSessionLost = () => {
-  try { sessionStorage.setItem(SESSION_LOST_NOTICE_KEY, '1'); } catch { /* sans incidence */ }
-};
-
-/** Retourne true une seule fois apres un echec de restauration de session. */
-export const consumeSessionLostNotice = () => {
-  try {
-    if (sessionStorage.getItem(SESSION_LOST_NOTICE_KEY) !== '1') return false;
-    sessionStorage.removeItem(SESSION_LOST_NOTICE_KEY);
-    return true;
   } catch {
     return false;
   }

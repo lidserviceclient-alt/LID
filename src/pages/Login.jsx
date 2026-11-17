@@ -136,14 +136,12 @@ const MotionLink = motion.create(Link);
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  // Destination apres connexion : etat de navigation (ProtectedRoute, panier...) ou ?returnTo= (redirection apres
-  // expiration de session). Chemin interne uniquement (open-redirect).
+  // Destination apres connexion : etat de navigation (ProtectedRoute, panier...). Chemin interne uniquement (open-redirect).
   const isInternalPath = (value) => /^\/(?![/\\])/.test(value || '');
   const stateFrom = location.state?.from;
-  const queryReturnTo = new URLSearchParams(location.search).get('returnTo');
   const returnTo = isInternalPath(stateFrom?.pathname)
     ? `${stateFrom.pathname}${stateFrom.search || ''}`
-    : isInternalPath(queryReturnTo) ? queryReturnTo : '/';
+    : '/';
   const videoSrc = `${import.meta.env.BASE_URL || '/'}videos/video-og.mp4`;
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   const [googleLoading, setGoogleLoading] = useState(false);
