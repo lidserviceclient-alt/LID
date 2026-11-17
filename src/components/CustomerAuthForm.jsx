@@ -1,8 +1,13 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Eye, EyeOff, Lock, Mail, User, X } from "lucide-react";
+import { Check, Eye, EyeOff, KeyRound, Lock, Mail, User, X } from "lucide-react";
 import { toast } from "sonner";
-import { loginCustomerLocal, registerCustomer } from "@/services/authService.js";
+import {
+  loginCustomerLocal,
+  registerCustomer,
+  resendCustomerEmailVerification,
+  verifyCustomerEmail,
+} from "@/services/authService.js";
 import { friendlyErrorMessage } from "@/utils/errorMessages.js";
 import {
   passwordChecks,
@@ -26,6 +31,7 @@ function authErrorMessage(error, mode) {
   if (status === 401 && mode === "login") return "Email ou mot de passe incorrect.";
   if (status === 409) return error?.response?.data?.errorMessage || "Un compte existe déjà avec cette adresse e-mail.";
   if (status === 403) return "Ce compte est suspendu. Contactez le support.";
+  if (status === 400 && mode === "verify") return "Code invalide ou expiré. Vérifiez le code ou demandez-en un nouveau.";
   if (status === 429) {
     const wait = Number(error?.response?.headers?.["retry-after"]);
     return Number.isFinite(wait) && wait > 0
@@ -67,13 +73,106 @@ function PasswordToggle({ shown, onToggle }) {
   );
 }
 
+const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
+const RESEND_COOLDOWN_SECONDS = 60;
+
+/** Saisie du code à 6 chiffres envoyé par e-mail à l'inscription ; ouvre la session une fois validé. */
+function VerifyEmailStep({ email, devCode, onVerified, onBack }) {
+  const uid = useId();
+  const [code, setCode] = useState(devCode || "");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const timer = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    const digits = code.replace(/\D/g, "");
+    if (digits.length !== 6) {
+      setError("Saisissez le code à 6 chiffres reçu par e-mail.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      await verifyCustomerEmail({ email, code: digits });
+      toast.success("Adresse e-mail confirmée. Bienvenue !");
+      onVerified?.();
+    } catch (err) {
+      setError(authErrorMessage(err, "verify"));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const resend = async () => {
+    try {
+      const data = await resendCustomerEmailVerification(email);
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      if (data?.devCode) setCode(data.devCode);
+      toast.success("Si l'adresse est en attente de confirmation, un nouveau code a été envoyé.");
+    } catch (err) {
+      setError(authErrorMessage(err, "verify"));
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="text-center">
+        <h2 className="text-xl font-bold text-white">Confirmez votre e-mail</h2>
+        <p className="mt-1 text-sm text-neutral-400">
+          Nous avons envoyé un code à 6 chiffres à <span className="text-white">{email}</span>. Il expire dans 15 minutes.
+        </p>
+      </div>
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <Field id={`${uid}-code`} label="Code de confirmation" icon={KeyRound} error="">
+          <input
+            id={`${uid}-code`} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+            value={code} onChange={(e) => { setCode(e.target.value); setError(""); }}
+            className={`${inputClass(Boolean(error))} tracking-widest font-mono`} placeholder="123456"
+          />
+        </Field>
+        {error && (
+          <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</div>
+        )}
+        <button
+          type="submit" disabled={submitting}
+          className="w-full bg-[#E3B576] text-black font-bold rounded-xl py-3.5 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
+        >
+          {submitting ? (
+            <>
+              <span className="w-5 h-5 border-2 border-black border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+              <span>Vérification...</span>
+            </>
+          ) : "Confirmer"}
+        </button>
+      </form>
+      <div className="flex items-center justify-between text-sm">
+        <button type="button" onClick={onBack} className="text-neutral-500 hover:text-white">Retour</button>
+        <button
+          type="button" onClick={resend} disabled={cooldown > 0}
+          className="text-[#E3B576] hover:underline disabled:opacity-50 disabled:no-underline"
+        >
+          {cooldown > 0 ? `Renvoyer le code (${cooldown} s)` : "Renvoyer le code"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Connexion / inscription client par email + mot de passe (en plus de Google).
  * Après succès, la session est ouverte (jeton en mémoire + cookie refresh) : `onSuccess` redirige.
  */
 export default function CustomerAuthForm({ onSuccess }) {
   const uid = useId();
-  const [mode, setMode] = useState("login"); // login | register | reset
+  const [mode, setMode] = useState("login"); // login | register | reset | verify
+  const [verifyInfo, setVerifyInfo] = useState({ email: "", devCode: "" });
   const [values, setValues] = useState({ firstName: "", lastName: "", email: "", password: "", confirm: "" });
   const [touched, setTouched] = useState({});
   const [showPassword, setShowPassword] = useState(false);
@@ -129,18 +228,30 @@ export default function CustomerAuthForm({ onSuccess }) {
     try {
       const email = values.email.trim();
       if (isRegister) {
-        await registerCustomer({
+        const result = await registerCustomer({
           firstName: values.firstName.trim(),
           lastName: values.lastName.trim(),
           email,
           password: values.password,
         });
+        if (result?.verificationRequired) {
+          setVerifyInfo({ email, devCode: result.devCode || "" });
+          setValues((prev) => ({ ...prev, password: "", confirm: "" }));
+          setMode("verify");
+          return;
+        }
         toast.success("Compte créé. Bienvenue !");
       } else {
         await loginCustomerLocal({ email, password: values.password });
       }
       onSuccess?.();
     } catch (error) {
+      if (!isRegister && error?.response?.status === 403 && error?.response?.data?.errorMessage === EMAIL_NOT_VERIFIED) {
+        setVerifyInfo({ email: values.email.trim(), devCode: "" });
+        setValues((prev) => ({ ...prev, password: "", confirm: "" }));
+        setMode("verify");
+        return;
+      }
       setFormError(authErrorMessage(error, mode));
       // Le mot de passe n'est jamais conservé après un échec de connexion.
       setValues((prev) => ({ ...prev, password: "", confirm: "" }));
@@ -149,6 +260,10 @@ export default function CustomerAuthForm({ onSuccess }) {
       setSubmitting(false);
     }
   };
+
+  if (mode === "verify") {
+    return <VerifyEmailStep email={verifyInfo.email} devCode={verifyInfo.devCode} onVerified={onSuccess} onBack={() => switchMode("login")} />;
+  }
 
   if (mode === "reset") {
     return <ResetPasswordForm initialEmail={values.email} onBack={() => switchMode("login")} />;

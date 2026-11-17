@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PageSEO from "@/components/PageSEO";
 import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Info } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { BackgroundLines } from "../components/textAnimat.jsx";
 import { useNavigate } from "react-router-dom";
@@ -363,6 +363,11 @@ export default function Login() {
                 </div>
               )}
             </div>
+
+            <p className="flex items-start justify-center gap-2 text-center text-xs text-neutral-400">
+              <Info size={14} className="mt-0.5 shrink-0 text-[#E3B576]" aria-hidden="true" />
+              <span>Vous pouvez aussi vous connecter avec une adresse e-mail autre que Google.</span>
+            </p>
 
             <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-neutral-600" aria-hidden="true">
               <span className="h-px flex-1 bg-neutral-800" />

@@ -44,6 +44,25 @@ export const registerCustomer = async ({ firstName, lastName, email, password })
   return data;
 };
 
+/** Confirme l'adresse e-mail avec le code reçu à l'inscription et ouvre la session. */
+export const verifyCustomerEmail = async ({ email, code }) => {
+  const { data } = await api.post(
+    "/api/v1/auth/register/customer/verify",
+    { email, code },
+    { timeout: 30000 }
+  );
+  if (data?.accessToken) {
+    setAccessToken(data.accessToken);
+  }
+  return data;
+};
+
+/** Renvoie le code de confirmation (réponse toujours identique côté serveur). */
+export const resendCustomerEmailVerification = async (email) => {
+  const { data } = await api.post("/api/v1/auth/register/customer/resend", { email });
+  return data;
+};
+
 /** Connexion client par email + mot de passe (mêmes jetons que Google). */
 export const loginCustomerLocal = async ({ email, password }) => {
   const { data } = await api.post(
