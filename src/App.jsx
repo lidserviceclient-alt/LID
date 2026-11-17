@@ -1,9 +1,10 @@
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useEffect } from 'react'
 import { Route, Routes, Navigate } from 'react-router-dom'
 import ScrollToTop from './components/ScrollToTop'
-import { Toaster } from 'sonner'
+import { Toaster, toast } from 'sonner'
 import Loader from './components/Loader'
 import ProtectedRoute from './routes/ProtectedRoute'
+import { consumeSessionLostNotice } from './services/auth'
 
 const Layout = lazy(() => import('./components/layout/Layout.jsx'))
 const OnboardingPopup = lazy(() => import('./components/OnboardingPopup.jsx'))
@@ -47,7 +48,13 @@ const PdpShowcase = lazy(() => import('./pages/PdpShowcase.jsx'))
 
 
 function App() {
-  
+  // Session ouverte mais non restauree au demarrage (refus du cookie de rafraichissement) : on l'explique.
+  useEffect(() => {
+    if (consumeSessionLostNotice()) {
+      toast.info('Votre session n’a pas pu être restaurée. Reconnectez-vous pour continuer.')
+    }
+  }, [])
+
   return (
     <>
       <ScrollToTop />

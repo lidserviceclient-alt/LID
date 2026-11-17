@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import PageSEO from '@/components/PageSEO';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Loader2, XCircle } from 'lucide-react';
 import { verifyPayment } from '@/services/paymentService.js';
 import { subscribeFrontendRealtime } from '@/services/realtimeService.js';
@@ -24,6 +24,7 @@ function getOrCreateVerifyPromise(token) {
 export default function PaymentSuccess() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { consumePurchasedItems } = useCart();
   const consumePurchasedItemsRef = useRef(consumePurchasedItems);
   const [state, setState] = useState({ loading: true, ok: false, pending: false, message: '' });
@@ -70,6 +71,12 @@ export default function PaymentSuccess() {
       .catch((err) => {
         if (!mounted) return;
         console.error('[PaymentSuccess] verification du paiement en echec', err);
+        // Session non restauree au retour du prestataire (cookie de session bloque par le navigateur, session expiree) :
+        // le paiement n'est pas en cause, on invite a se reconnecter puis on revient ici.
+        if (err?.response?.status === 401) {
+          setState({ loading: false, ok: false, pending: false, needsLogin: true, message: 'Votre session n’a pas pu être restaurée à votre retour. Votre paiement n’est pas perdu : reconnectez-vous pour voir le statut de votre commande.' });
+          return;
+        }
         const message = err?.response?.status === 404
           ? "Nous n'avons pas retrouvé ce paiement. Si vous avez été débité, ne payez pas une seconde fois : contactez-nous avec votre numéro de commande."
           : friendlyErrorMessage(err, 'Impossible de vérifier le paiement pour le moment. Réessayez dans un instant.', { allowServerMessage: false });
@@ -196,6 +203,19 @@ export default function PaymentSuccess() {
             <CheckCircle2 className="mx-auto mb-4 text-green-600" size={48} />
             <h1 className="text-xl font-bold text-neutral-900 dark:text-white">Paiement réussi</h1>
             <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-2">{state.message}</p>
+          </>
+        ) : state.needsLogin ? (
+          <>
+            <Loader2 className="mx-auto mb-4 text-orange-600" size={44} />
+            <h1 className="text-xl font-bold text-neutral-900 dark:text-white">Reconnexion nécessaire</h1>
+            <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-2">{state.message}</p>
+            <Link
+              to="/login"
+              state={{ from: { pathname: location.pathname, search: location.search } }}
+              className="mt-6 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-neutral-900 py-3 font-bold text-white hover:bg-neutral-800 transition-colors"
+            >
+              Me reconnecter
+            </Link>
           </>
         ) : (
           <>

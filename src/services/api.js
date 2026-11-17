@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { clearAccessToken, getAccessToken, hasSessionHint, isTokenExpired, runExclusiveRefresh, setAccessToken } from './auth';
+import { clearAccessToken, getAccessToken, hasSessionHint, isTokenExpired, markSessionLost, runExclusiveRefresh, setAccessToken } from './auth';
 import { clearCustomerSessionCache } from './sessionCleanup';
 import { getApiBaseUrl } from '../config/apiConfig';
 
@@ -155,6 +155,8 @@ export async function bootstrapSession() {
   } catch (error) {
     if (isDefinitiveRefreshFailure(error)) {
       clearAccessToken();
+      // Cookie de rafraichissement refuse ou non envoye (expire, revoque, ou bloque par le navigateur : Safari/ITP).
+      markSessionLost();
       return 'denied';
     }
     // Erreur transitoire : l'indice de session est conserve, la restauration sera retentee.
@@ -165,13 +167,17 @@ export async function bootstrapSession() {
 /**
  * Redirige vers /login de façon sûre (open-redirect mitigation).
  * On force l'origin courant pour éviter toute injection d'URL externe.
+ * `replace` : la page protégée ne reste pas dans l'historique (sinon « retour » y ramène et boucle vers /login).
+ * La destination d'origine est transmise (chemin interne uniquement) pour y revenir après connexion.
  */
 function redirectToLogin() {
   if (!isBrowser) return;
   const currentPath = window.location?.pathname || '';
   if (currentPath === '/login') return;
+  const returnTo = `${currentPath}${window.location?.search || ''}`;
+  const query = /^\/(?![/\\])/.test(returnTo) ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
   // On construit l'URL avec l'origin courante — jamais avec une valeur externe.
-  window.location.href = `${window.location.origin}/login`;
+  window.location.replace(`${window.location.origin}/login${query}`);
 }
 
 // ─── Intercepteur de requête ──────────────────────────────────────────────────

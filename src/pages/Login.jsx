@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import PageSEO from "@/components/PageSEO";
 import { motion } from "framer-motion";
 import { ArrowRight, Info } from "lucide-react";
@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { loginWithGoogle } from "@/services/authService.js";
 import { toast } from "sonner";
 import CustomerAuthForm from "../components/CustomerAuthForm.jsx";
+import GoogleSignInButton from "../components/GoogleSignInButton.jsx";
 
 const avatars = [
   "https://images.unsplash.com/photo-1599566150163-29194dcaad36?q=80&w=100&auto=format&fit=crop",
@@ -135,14 +136,17 @@ const MotionLink = motion.create(Link);
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const returnTo = /^\/(?!\/)/.test(location.state?.from?.pathname || '')
-    ? `${location.state.from.pathname}${location.state.from.search || ''}`
-    : '/';
+  // Destination apres connexion : etat de navigation (ProtectedRoute, panier...) ou ?returnTo= (redirection apres
+  // expiration de session). Chemin interne uniquement (open-redirect).
+  const isInternalPath = (value) => /^\/(?![/\\])/.test(value || '');
+  const stateFrom = location.state?.from;
+  const queryReturnTo = new URLSearchParams(location.search).get('returnTo');
+  const returnTo = isInternalPath(stateFrom?.pathname)
+    ? `${stateFrom.pathname}${stateFrom.search || ''}`
+    : isInternalPath(queryReturnTo) ? queryReturnTo : '/';
   const videoSrc = `${import.meta.env.BASE_URL || '/'}videos/video-og.mp4`;
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-  const googleInitRef = useRef(false);
-  const googleButtonRef = useRef(null);
-  const [googleReady, setGoogleReady] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const isDebug = import.meta.env.DEV || import.meta.env.VITE_DEBUG === 'true';
 
   const handleCredentialResponse = useCallback(async (credentialResponse) => {
@@ -152,6 +156,7 @@ export default function Login() {
       return;
     }
 
+    setGoogleLoading(true);
     try {
       if (isDebug) {
         console.info('[AUTH] Google credential reçu, appel API login.');
@@ -176,56 +181,9 @@ export default function Login() {
           console.info('[AUTH] Réseau/CORS: aucune réponse API.');
         }
       }
+      setGoogleLoading(false);
     }
   }, [isDebug, navigate, returnTo]);
-
-  useEffect(() => {
-    if (!googleClientId || googleInitRef.current) {
-      if (isDebug && !googleClientId) {
-        console.info('[AUTH] VITE_GOOGLE_CLIENT_ID manquant.');
-      }
-      if (!googleClientId) {
-        toast.error("Configuration Google manquante (VITE_GOOGLE_CLIENT_ID).");
-      }
-      return;
-    }
-
-    const tryInit = () => {
-      if (window.google?.accounts?.id) {
-        window.google.accounts.id.initialize({
-          client_id: googleClientId,
-          callback: handleCredentialResponse,
-        });
-        if (googleButtonRef.current) {
-          window.google.accounts.id.renderButton(googleButtonRef.current, {
-            theme: 'outline',
-            size: 'large',
-            shape: 'pill',
-            text: 'continue_with',
-            width: 320,
-          });
-        }
-        googleInitRef.current = true;
-        setGoogleReady(true);
-        if (isDebug) {
-          console.info('[AUTH] Google Identity Services initialisé.');
-        }
-        return true;
-      }
-      return false;
-    };
-
-    if (!tryInit()) {
-      const interval = setInterval(() => {
-        if (tryInit()) {
-          clearInterval(interval);
-        }
-      }, 300);
-      return () => clearInterval(interval);
-    }
-  }, [googleClientId, handleCredentialResponse, isDebug]);
-
-  const renderFallbackButton = !googleReady;
 
   return (
     <div className="relative h-screen w-screen bg-neutral-950 text-white flex lg:flex-row overflow-hidden font-sans selection:bg-purple-500/30">
@@ -353,14 +311,15 @@ export default function Login() {
             </div>
 
             {/* Social Buttons */}
-            <div className="">
-              <div className="flex w-full items-center justify-center">
-                <div ref={googleButtonRef} />
-              </div>
-              {renderFallbackButton && (
-                <div className="mt-2 text-center text-xs text-neutral-500">
-                  Chargement du bouton Google...
-                </div>
+            <div className="flex w-full items-center justify-center">
+              {googleClientId ? (
+                <GoogleSignInButton
+                  clientId={googleClientId}
+                  onCredential={handleCredentialResponse}
+                  loading={googleLoading}
+                />
+              ) : (
+                <p className="text-center text-xs text-red-400">Connexion Google indisponible (configuration manquante).</p>
               )}
             </div>
 
@@ -392,8 +351,19 @@ export default function Login() {
         </div>
           
           <div className="mt-8 text-center">
-              <Link to="/" className="text-xs text-neutral-600 hover:text-white transition-colors flex items-center justify-center gap-1 z-50 relative">
-                 <ArrowRight size={12} className="rotate-180" /> Retour à l'accueil
+              {/* Retour dans l'historique quand la page precedente est dans l'app : evite la boucle accueil <-> connexion. */}
+              <Link
+                to="/"
+                replace={location.key === 'default'}
+                onClick={(event) => {
+                  if (location.key !== 'default') {
+                    event.preventDefault();
+                    navigate(-1);
+                  }
+                }}
+                className="text-xs text-neutral-600 hover:text-white transition-colors flex items-center justify-center gap-1 z-50 relative min-h-11"
+              >
+                 <ArrowRight size={12} className="rotate-180" /> Retour
               </Link>
           </div>
         </div>

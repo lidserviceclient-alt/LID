@@ -193,7 +193,7 @@ export default function ReviewsSummaryLive({ productId, onSummaryChange }) {
 
   const openWriter = () => {
     if (!isAuthenticated()) {
-      navigate("/login");
+      navigate("/login", { state: { from: { pathname: window.location.pathname, search: window.location.search } } });
       return;
     }
     if (myReview) setDraft({ rating: Number(myReview.rating) || 0, content: myReview.content || "" });
@@ -204,7 +204,7 @@ export default function ReviewsSummaryLive({ productId, onSummaryChange }) {
     e.preventDefault();
     if (!draft.rating || !draft.content.trim()) return;
     if (!isAuthenticated()) {
-      navigate("/login");
+      navigate("/login", { state: { from: { pathname: window.location.pathname, search: window.location.search } } });
       return;
     }
     setSubmitting(true);
@@ -222,7 +222,7 @@ export default function ReviewsSummaryLive({ productId, onSummaryChange }) {
   };
 
   const onToggleLike = async (reviewId) => {
-    if (!isAuthenticated()) return navigate("/login");
+    if (!isAuthenticated()) return navigate("/login", { state: { from: { pathname: window.location.pathname, search: window.location.search } } });
     try {
       const nextCount = await toggleReviewLike(reviewId);
       setReviews((prev) =>
@@ -234,7 +234,7 @@ export default function ReviewsSummaryLive({ productId, onSummaryChange }) {
   };
 
   const onReport = async (reviewId) => {
-    if (!isAuthenticated()) return navigate("/login");
+    if (!isAuthenticated()) return navigate("/login", { state: { from: { pathname: window.location.pathname, search: window.location.search } } });
     const details = window.prompt("Pourquoi signalez-vous cet avis ? (optionnel)");
     if (details === null) return;
     try {
@@ -246,7 +246,7 @@ export default function ReviewsSummaryLive({ productId, onSummaryChange }) {
   };
 
   const onDelete = async (reviewId) => {
-    if (!isAuthenticated()) return navigate("/login");
+    if (!isAuthenticated()) return navigate("/login", { state: { from: { pathname: window.location.pathname, search: window.location.search } } });
     if (!window.confirm("Supprimer votre avis ?")) return;
     try {
       await deleteProductReview(reviewId);

@@ -804,7 +804,8 @@ export default function Profile() {
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login');
+    // replace : « retour » ne ramene pas sur /profile (protegee), qui renverrait aussitot vers /login.
+    navigate('/', { replace: true });
   };
 
   const displayName = useMemo(() => {

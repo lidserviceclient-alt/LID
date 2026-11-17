@@ -20,7 +20,16 @@ const queryClient = new QueryClient({
 })
 const basePath = (import.meta.env.BASE_URL || '/').replace(/\/$/, '') || '/'
 
-bootstrapSession().finally(() => createRoot(document.getElementById('root')).render(
+// Etat « initialisation » : l'application n'est montee qu'une fois la session restauree (evite une redirection
+// prematuree vers /login), mais l'attente est bornee : sur reseau lent, la restauration se poursuit en arriere-plan
+// (promesse de refresh partagee) et les pages protegees l'attendent.
+const SESSION_RESTORE_MAX_WAIT_MS = 6000
+const waitForSessionRestore = () => Promise.race([
+  bootstrapSession(),
+  new Promise((resolve) => setTimeout(resolve, SESSION_RESTORE_MAX_WAIT_MS)),
+])
+
+waitForSessionRestore().finally(() => createRoot(document.getElementById('root')).render(
   <StrictMode>
     <HelmetProvider>
       <QueryClientProvider client={queryClient}>

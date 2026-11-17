@@ -48,7 +48,7 @@ const ReviewSection = ({ productId }) => {
     e.preventDefault();
     if (newReview.rating === 0 || !newReview.content.trim()) return;
     if (!isAuthenticated()) {
-      navigate("/login");
+      navigate("/login", { state: { from: { pathname: window.location.pathname, search: window.location.search } } });
       return;
     }
     setSubmitting(true);
@@ -67,7 +67,7 @@ const ReviewSection = ({ productId }) => {
 
   async function onToggleLike(reviewId) {
     if (!isAuthenticated()) {
-      navigate("/login");
+      navigate("/login", { state: { from: { pathname: window.location.pathname, search: window.location.search } } });
       return;
     }
     try {
@@ -83,7 +83,7 @@ const ReviewSection = ({ productId }) => {
 
   async function onReport(reviewId) {
     if (!isAuthenticated()) {
-      navigate("/login");
+      navigate("/login", { state: { from: { pathname: window.location.pathname, search: window.location.search } } });
       return;
     }
     const details = window.prompt("Pourquoi signalez-vous cet avis ? (optionnel)") || "";
@@ -95,7 +95,7 @@ const ReviewSection = ({ productId }) => {
 
   async function onDelete(reviewId) {
     if (!isAuthenticated()) {
-      navigate("/login");
+      navigate("/login", { state: { from: { pathname: window.location.pathname, search: window.location.search } } });
       return;
     }
     const confirm = window.confirm("Supprimer votre avis ?");
