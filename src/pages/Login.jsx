@@ -7,6 +7,7 @@ import { BackgroundLines } from "../components/textAnimat.jsx";
 import { useNavigate } from "react-router-dom";
 import { loginWithGoogle } from "@/services/authService.js";
 import { toast } from "sonner";
+import CustomerAuthForm from "../components/CustomerAuthForm.jsx";
 
 const avatars = [
   "https://images.unsplash.com/photo-1599566150163-29194dcaad36?q=80&w=100&auto=format&fit=crop",
@@ -329,12 +330,13 @@ export default function Login() {
 
       {/* Right Side - Form */}
       <BackgroundLines 
-        className="relative z-10 w-full min-h-screen lg:w-1/2 lg:h-auto flex flex-col items-center justify-center p-4 md:p-6 !bg-black/60 lg:!bg-neutral-950 backdrop-blur-sm lg:backdrop-blur-none" 
+        className="relative z-10 w-full min-h-screen max-h-screen overflow-y-auto lg:w-1/2 lg:h-auto flex flex-col items-center p-4 md:p-6 !bg-black/60 lg:!bg-neutral-950 backdrop-blur-sm lg:backdrop-blur-none" 
         svgOptions={{ duration: 10 }}
       >
         {/* Mobile Gradient */}
         <div className="absolute top-0 right-0 w-[300px] h-[300px] bg-[#E3B576]/10 blur-[100px] rounded-full pointer-events-none lg:hidden" />
 
+        <div className="my-auto w-full flex flex-col items-center py-6">
         <div className="w-full max-w-md space-y-6 lg:space-y-8 relative z-10 scale-100 origin-center">
           <motion.div 
             initial={{ opacity: 0, x: -20 }}
@@ -362,6 +364,14 @@ export default function Login() {
               )}
             </div>
 
+            <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-neutral-600" aria-hidden="true">
+              <span className="h-px flex-1 bg-neutral-800" />
+              ou avec votre e-mail
+              <span className="h-px flex-1 bg-neutral-800" />
+            </div>
+
+            <CustomerAuthForm onSuccess={() => navigate(returnTo, { replace: true })} />
+
             <div className="text-center text-sm">
               <span className="text-neutral-500">
                 Vous souhaitez vendre sur LID ?{" "}
@@ -381,6 +391,7 @@ export default function Login() {
                  <ArrowRight size={12} className="rotate-180" /> Retour à l'accueil
               </Link>
           </div>
+        </div>
       </BackgroundLines>
     </div>
   );

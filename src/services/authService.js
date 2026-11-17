@@ -28,6 +28,35 @@ export const loginWithGoogle = async (idToken) => {
   return data;
 };
 
+/**
+ * Inscription client par email + mot de passe : ouvre la session (access token + cookie refresh_token),
+ * exactement comme la connexion Google.
+ */
+export const registerCustomer = async ({ firstName, lastName, email, password }) => {
+  const { data } = await api.post(
+    "/api/v1/auth/register/customer",
+    { firstName, lastName, email, password },
+    { timeout: 30000 }
+  );
+  if (data?.accessToken) {
+    setAccessToken(data.accessToken);
+  }
+  return data;
+};
+
+/** Connexion client par email + mot de passe (mêmes jetons que Google). */
+export const loginCustomerLocal = async ({ email, password }) => {
+  const { data } = await api.post(
+    "/api/v1/auth/login/customer/local",
+    { email, password },
+    { timeout: 30000 }
+  );
+  if (data?.accessToken) {
+    setAccessToken(data.accessToken);
+  }
+  return data;
+};
+
 export const loginPartnerLocal = async ({ email, password }) => {
   const { data } = await api.post("/api/v1/auth/login/local/partner", { email, password }, { timeout: 30000 });
   if (data?.accessToken) {

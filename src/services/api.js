@@ -183,7 +183,7 @@ api.interceptors.request.use(
     let accessToken = isTokenValid ? storedToken : null;
 
     const url         = String(config.url || '');
-    const isAuthLogin = url.includes('/api/v1/auth/login');
+    const isAuthLogin = url.includes('/api/v1/auth/login') || url.includes('/api/v1/auth/register');
     const isRefresh   = url.includes('/api/v1/auth/refresh');
     const isPublic    = isPublicRequest(url, config.method);
     const clientId    = import.meta.env.VITE_CLIENT_ID;
@@ -239,7 +239,7 @@ api.interceptors.response.use(
       const originalRequest  = error.config || {};
       const url              = String(originalRequest.url || '');
       const skipAuthRefresh  = originalRequest.skipAuthRefresh === true;
-      const isAuthLogin      = url.includes('/api/v1/auth/login');
+      const isAuthLogin      = url.includes('/api/v1/auth/login') || url.includes('/api/v1/auth/register');
       const isRefresh        = url.includes('/api/v1/auth/refresh');
       const isPublic         = isPublicRequest(url, originalRequest.method);
       const isAuthEndpoint   = isAuthLogin || isRefresh || url.includes('/api/v1/auth/password');
