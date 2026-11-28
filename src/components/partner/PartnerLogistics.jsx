@@ -231,7 +231,7 @@ export function PartnerLogisticsPanel() {
         </div>
         <p className="text-xs text-gray-500">
           Lieu où le livreur LID récupère vos colis. En option B, la commune (zone) de cette adresse fixe les frais de ramassage
-          jusqu'à l'entrepôt LID (Cocody Riviera 3) ; sans zone, LID applique la zone par défaut (Zone 2 — Intermédiaire).
+          jusqu'à l'entrepôt LID (Cocody Riviera 3) ; sans zone, LID applique la zone par défaut (Zone 2 — Centre).
         </p>
         <div className="space-y-2">
           <label htmlFor="pickup-address" className="text-sm font-medium text-gray-700">Adresse</label>

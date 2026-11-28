@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { describeShippingQuote } from '@/services/shippingZoneService';
 
 const money = (v) => `${Math.round(Number(v) || 0).toLocaleString('fr-FR')} FCFA`;
@@ -33,6 +34,14 @@ export function ShippingZoneSelect({ id = 'shipping-zone', groups, value, onChan
 export function ShippingBreakdown({ quote, compact = false }) {
   const info = describeShippingQuote(quote);
   if (!info) return null;
+  if (info.quoteRequired) {
+    return (
+      <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/10 dark:text-amber-300">
+        Livraison sur devis — <Link to="/contact" className="font-semibold underline">contactez-nous</Link>.
+        {' '}Les colis de plus de 10 kg n'ont pas de tarif automatique.
+      </p>
+    );
+  }
   if (!info.available) {
     return (
       <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/40 dark:bg-red-900/10 dark:text-red-300">

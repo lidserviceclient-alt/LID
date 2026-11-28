@@ -107,6 +107,8 @@ export const describeShippingQuote = (quote) => {
     outside: Boolean(quote.shippingOutsideZone),
     estimate: Boolean(quote.shippingEstimate || quote.shippingDistanceEstimated),
     available: quote.shippingAvailable !== false,
+    // Colis de plus de 10 kg : pas de prix automatique, livraison sur devis (commande impossible avec ce mode)
+    quoteRequired: Boolean(quote.shippingQuoteRequired),
     unavailableReason: quote.shippingUnavailableReason || '',
     freeApplied: Boolean(quote.shippingFreeApplied),
     gross: Number(quote.shippingGrossCost),

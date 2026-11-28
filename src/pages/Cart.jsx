@@ -127,6 +127,10 @@ export default function Cart() {
       navigate('/login', { state: { from: { pathname: '/cart' } } });
       return;
     }
+    if (currentQuote?.shippingQuoteRequired) {
+      toast.error("Livraison sur devis : contactez-nous pour finaliser cette commande (colis de plus de 10 kg).");
+      return;
+    }
     setShowCheckout(true);
   };
   
@@ -689,7 +693,9 @@ export default function Cart() {
                     const cost = Number.isFinite(baseCost) && baseCost >= 0 ? baseCost : 0;
                     const isStandard = code === "STANDARD";
                     const zoneCost = checked && currentQuote && Number.isFinite(quotedShippingCost) ? quotedShippingCost : null;
-                    const displayCost = zoneCost !== null
+                    const displayCost = checked && currentQuote?.shippingQuoteRequired
+                      ? "Sur devis"
+                      : zoneCost !== null
                       ? (zoneCost === 0 ? "Gratuit" : `${zoneCost.toLocaleString()} FCFA${currentQuote?.shippingEstimate ? " (estimation)" : ""}`)
                       : shippingZoneCode || !checked
                         ? (isStandard && isFreeShippingEnabled && cartTotal >= freeShippingThreshold ? "Gratuit" : "Selon la zone")

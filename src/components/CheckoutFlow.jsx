@@ -425,7 +425,9 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
       return;
     }
     if (liveQuote && liveQuote.shippingAvailable === false) {
-      toast.error(liveQuote.shippingUnavailableReason || "Livraison non disponible pour cette adresse.");
+      toast.error(liveQuote.shippingQuoteRequired
+        ? "Livraison sur devis : contactez-nous pour finaliser cette commande."
+        : (liveQuote.shippingUnavailableReason || "Livraison non disponible pour cette adresse."));
       return;
     }
     setStep(2);
@@ -608,7 +610,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                 <div className="flex justify-between text-sm text-neutral-500">
                   <span>Livraison</span>
                   <span className="font-medium text-neutral-800 dark:text-neutral-200">
-                    {normalizedShippingCost === 0 ? 'Gratuit' : `${formatMoney(normalizedShippingCost)} FCFA`}{liveQuote?.shippingEstimate || liveQuote?.shippingDistanceEstimated ? ' (estimation)' : ''}
+                    {liveQuote?.shippingQuoteRequired ? 'Sur devis' : normalizedShippingCost === 0 ? 'Gratuit' : `${formatMoney(normalizedShippingCost)} FCFA`}{liveQuote?.shippingEstimate || liveQuote?.shippingDistanceEstimated ? ' (estimation)' : ''}
                   </span>
                 </div>
                 <ShippingBreakdown quote={liveQuote} />
