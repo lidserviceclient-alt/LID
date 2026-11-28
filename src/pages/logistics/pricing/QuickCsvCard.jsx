@@ -25,9 +25,9 @@ export function QuickCsvCard({ reload, onError, onSuccess }) {
       <SettingsField
         id="grid-csv"
         label="Import CSV"
-        hint="Une ligne par tarif : zone_code;tranche_code;mode;montant (ex. CI-ABJ-Z2;P1;STANDARD;1500). En-tête optionnel ; montant vide = suppression."
+        hint="Une ligne par tarif : zone_code;tranche_code;mode;montant (ex. CI-ABJ-Z2;G1;STANDARD;2000). En-tête optionnel ; montant vide = suppression."
       >
-        <SettingsTextarea id="grid-csv" value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={"zone_code;tier_code;mode;amount\nCI-ABJ-Z2;P1;STANDARD;1500"} />
+        <SettingsTextarea id="grid-csv" value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={"zone_code;tier_code;mode;amount\nCI-ABJ-Z2;G1;STANDARD;2000"} />
       </SettingsField>
       <div className="flex justify-end gap-2">
         <Button size="sm" onClick={importCsv} disabled={!csv.trim()}>Importer</Button>

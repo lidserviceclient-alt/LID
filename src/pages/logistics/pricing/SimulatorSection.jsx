@@ -121,7 +121,7 @@ export function SimulatorCard({ data }) {
               {result.fallback ? <Badge label="REPLI TARIF FIXE" variant="outline" /> : null}
               {result.estimate || result.distanceEstimated ? <Badge label="ESTIMATION" variant="outline" /> : null}
               {result.outsideZone ? <Badge label="HORS ZONES" variant="outline" /> : null}
-              {result.available === false ? <Badge label="LIVRAISON DÉSACTIVÉE" variant="outline" /> : null}
+              {result.quoteRequired ? <Badge label="SUR DEVIS" variant="outline" /> : result.available === false ? <Badge label="LIVRAISON DÉSACTIVÉE" variant="outline" /> : null}
             </div>
             {result.tariffZoneName ? <div className="mt-1">Zone : {result.tariffZoneName}</div> : null}
             {result.unavailableReason ? <div className="mt-1 text-rose-700">{result.unavailableReason}</div> : null}

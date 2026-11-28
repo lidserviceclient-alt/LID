@@ -9,7 +9,7 @@ import { backofficeApi } from "../../../services/api.js";
 import { PricingSection } from "./PricingContext.jsx";
 import { fmt, num, activeTiers, tierRange } from "./pricingUtils.js";
 
-/** Grille par zone : 4 zones × tranches, suppléments de poids. */
+/** Grille par zone : 5 zones × tranches (la tranche « sur devis » n’a pas de prix), suppléments de poids. */
 export function ZoneGridCard({ data, reload, onError, onSuccess }) {
   const zones = data.tariffZones || [];
   const tiers = activeTiers(data);
@@ -87,6 +87,13 @@ export function ZoneGridCard({ data, reload, onError, onSuccess }) {
                     {tiers.map((t, i) => {
                       const a = amountOf(z, t);
                       const k = cellKey(z.code, t.code);
+                      if (t.quoteOnRequest) {
+                        return (
+                          <td key={t.code} className="py-2 pr-2">
+                            <Badge label="Sur devis" variant="outline" />
+                          </td>
+                        );
+                      }
                       return (
                         <td key={t.code} className="py-2 pr-2">
                           <Input
@@ -117,6 +124,7 @@ export function ZoneGridCard({ data, reload, onError, onSuccess }) {
                 <td className="py-2 pr-3 text-xs text-muted-foreground">Supplément de poids par colis (indicatif)</td>
                 {tiers.map((t, i) => (
                   <td key={t.code} className="py-2 pr-2">
+                    {t.quoteOnRequest ? <span className="text-xs text-muted-foreground">Sur devis</span> : (
                     <Input
                       aria-label={`Supplément ${t.label}`}
                       className="h-8 w-24"
@@ -126,6 +134,7 @@ export function ZoneGridCard({ data, reload, onError, onSuccess }) {
                       title={i === 0 ? "Première tranche : tarif de base de la zone" : undefined}
                       onBlur={(e) => i > 0 && `${e.target.value}` !== `${t.surchargeAmount ?? 0}` && saveSurcharge(t, e.target.value)}
                     />
+                    )}
                   </td>
                 ))}
                 <td />
@@ -169,7 +178,7 @@ export function FullGridCard({ data, reload, onError, onSuccess }) {
   return (
     <SettingsCard
       title="Grille complète (avancé)"
-      description="Toutes les zones (pays, villes, communes, zones tarifaires) × tranches actives, tarifs STANDARD ; l’express ajoute le supplément fixe. Une case vide hérite de la zone parente (base + supplément). Les montants hors des 4 zones d’Abidjan sont INDICATIFS."
+      description="Toutes les zones (pays, villes, communes, zones tarifaires) × tranches actives, tarifs STANDARD ; l’express ajoute le supplément fixe. Une case vide hérite de la zone parente (base + supplément). Les montants hors des 5 zones d’Abidjan sont INDICATIFS ; la tranche « sur devis » (plus de 10 kg) n’a aucun tarif."
     >
       <div className="text-sm font-medium">Grille zone × tranche (STANDARD)</div>
       <div className="max-h-96 overflow-auto">
@@ -177,14 +186,16 @@ export function FullGridCard({ data, reload, onError, onSuccess }) {
           <thead className="sticky top-0 bg-card">
             <tr className="text-left text-xs text-muted-foreground">
               <th className="py-1 pr-3">Zone</th>
-              {tiers.map((t) => <th key={t.code} className="pr-2">{t.code}</th>)}
+              {tiers.map((t) => <th key={t.code} className="pr-2">{t.code}{t.quoteOnRequest ? " (sur devis)" : ""}</th>)}
             </tr>
           </thead>
           <tbody>
             {data.zones.map((z) => (
               <tr key={z.code} className="border-t border-border">
                 <td className="py-1 pr-3 whitespace-nowrap">{z.parentCode ? "↳ " : ""}{z.name}</td>
-                {tiers.map((t) => (
+                {tiers.map((t) => t.quoteOnRequest ? (
+                  <td key={t.code} className="pr-2 text-xs text-muted-foreground">Sur devis</td>
+                ) : (
                   <td key={t.code} className="pr-2" title={rateOf(z.code, t.code)?.statusNote || undefined}>
                     <Input
                       aria-label={`${z.name} ${t.code}`}

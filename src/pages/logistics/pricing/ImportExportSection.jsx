@@ -103,7 +103,7 @@ function ExportCard({ onError, onSuccess }) {
       </div>
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
         <li>Modifiez les montants dans Excel puis enregistrez au format « CSV UTF-8 (séparé par des virgules) » ; ne touchez pas aux lignes « #SECTION » ni aux en-têtes.</li>
-        <li>Montants en FCFA entiers (1500) ; poids en kg (0,5). La colonne « statut » est informative.</li>
+        <li>Montants en FCFA entiers (1500) ; poids en kg (0,5). La colonne « statut » est informative. Dans les tranches, la colonne facultative « sur_devis » (oui/non) marque une tranche sans prix automatique (plus de 10 kg) : elle n’a alors aucun tarif.</li>
         <li>Une section sans ligne de données est ignorée. Rien n’est écrit avant que vous ayez vérifié l’aperçu et cliqué sur « Appliquer ».</li>
       </ul>
     </SettingsCard>

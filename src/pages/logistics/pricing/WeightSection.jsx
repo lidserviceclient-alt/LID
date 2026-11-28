@@ -21,17 +21,26 @@ export function TiersCard({ data, reload, onError, onSuccess }) {
       onError(err?.message || "Enregistrement impossible.");
     }
   }
+  async function saveQuote(t, checked) {
+    try {
+      await backofficeApi.shippingPricingSaveTier(t.code, { ...t, quoteOnRequest: checked });
+      onSuccess(checked ? `Tranche « ${t.label} » passée « sur devis » : plus de prix automatique.` : `Tranche « ${t.label} » : prix automatique rétabli.`);
+      await reload();
+    } catch (err) {
+      onError(err?.message || "Enregistrement impossible.");
+    }
+  }
   return (
     <SettingsCard
       title="Tranches de poids"
-      description="Le poids d’un colis détermine sa tranche. Le supplément de la tranche s’ajoute au tarif de base de la zone (grille par zone), au forfait hors zones, et à la distance si la majoration est activée."
+      description="Le poids d’un colis détermine sa tranche. Le supplément de la tranche s’ajoute au tarif de base de la zone (grille par zone), au forfait hors zones, et à la distance si la majoration est activée. Une tranche « sur devis » (plus de 10 kg) n’a pas de prix automatique : la boutique invite le client à nous contacter et bloque la commande avec ce mode."
     >
       <div className="text-sm font-medium">Tranches de poids actives (supplément par colis : grille par zone, forfait hors zones, et distance si la majoration est activée)</div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-xs text-muted-foreground">
-              <th className="py-1 pr-3">Code</th><th className="pr-3">Tranche</th><th>Majoration (FCFA)</th>
+              <th className="py-1 pr-3">Code</th><th className="pr-3">Tranche</th><th className="pr-3">Majoration (FCFA)</th><th>Sur devis</th>
             </tr>
           </thead>
           <tbody>
@@ -39,13 +48,25 @@ export function TiersCard({ data, reload, onError, onSuccess }) {
               <tr key={t.code} className="border-t border-border">
                 <td className="py-1 pr-3">{t.code}</td>
                 <td className="pr-3">{t.label} ({t.minKg}–{t.maxKg ?? "∞"} kg)</td>
-                <td>
+                <td className="pr-3">
                   <Input
                     aria-label={`Majoration ${t.code}`}
                     className="h-8 w-28"
                     defaultValue={t.surchargeAmount ?? 0}
+                    disabled={Boolean(t.quoteOnRequest)}
                     onBlur={(e) => `${e.target.value}` !== `${t.surchargeAmount ?? 0}` && saveTierSurcharge(t, e.target.value)}
                   />
+                </td>
+                <td>
+                  <label className="flex items-center gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      aria-label={`Sur devis ${t.code}`}
+                      checked={Boolean(t.quoteOnRequest)}
+                      onChange={(e) => saveQuote(t, e.target.checked)}
+                    />
+                    Sur devis
+                  </label>
                 </td>
               </tr>
             ))}

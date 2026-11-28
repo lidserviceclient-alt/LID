@@ -36,7 +36,7 @@ export function StrategyCard({ data, reload, onError, onSuccess }) {
     >
       {data.hasIndicativeRates ? (
         <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          Les tarifs des 4 zones d’Abidjan sont validés par le métier (grille proposée). Les autres montants fournis au départ
+          Les tarifs des 5 zones d’Abidjan sont validés par le métier (grille clients ; plus de 10 kg : sur devis). Les autres montants fournis au départ
           (suppléments de poids, villes de l’intérieur, UEMOA, frais de collecte explicites, paramètres de la distance) restent
           INDICATIFS – à calibrer avec vos coûts réels.
         </p>
