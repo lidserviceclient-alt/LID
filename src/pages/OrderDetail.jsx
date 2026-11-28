@@ -661,6 +661,8 @@ export default function OrderDetail() {
                         {p.walletTransfer.providerReference ? <span>Référence : {p.walletTransfer.providerReference}</span> : null}
                         {p.walletTransfer.completedAt ? <span>Terminé le {formatDateTime(p.walletTransfer.completedAt)}</span> : null}
                         {p.walletTransfer.nextAttemptAt ? <span>Prochain envoi : {formatDateTime(p.walletTransfer.nextAttemptAt)}</span> : null}
+                        {p.walletTransfer.walletBalance != null ? <span>Solde wallet après crédit : {formatCurrency(p.walletTransfer.walletBalance)}</span> : null}
+                        {p.walletTransfer.paymentProRemainingBalance != null ? <span>Solde Paiement Pro restant : {formatCurrency(p.walletTransfer.paymentProRemainingBalance)}</span> : null}
                       </div>
                       {p.walletTransfer.lastError ? <p className="text-red-700 dark:text-red-200">{p.walletTransfer.lastError}</p> : null}
                       {p.walletTransfer.rawResponse ? (
