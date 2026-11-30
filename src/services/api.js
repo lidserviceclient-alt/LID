@@ -32,7 +32,8 @@ const refreshClient = axios.create({
   baseURL:         resolvedBaseUrl,
   headers:         { 'Content-Type': 'application/json; charset=utf-8' },
   withCredentials: true,
-  timeout:         10_000,
+  // Plus patient que les autres appels : le serveur a deja remplace le refresh token quand il repond lentement.
+  timeout:         20_000,
 });
 
 //  Helpers 
@@ -89,6 +90,15 @@ function isTransientRefreshFailure(error) {
   return status === 429 || status >= 500;
 }
 
+/**
+ * Un timeout ne se réessaie pas avec le même cookie : le serveur a sans doute déjà remplacé le refresh token, et un
+ * rejeu au-delà de sa fenêtre de tolérance (10 s) est traité comme un vol (toutes les sessions révoquées).
+ * L'erreur reste « transitoire » : la session est conservée, la restauration sera retentée plus tard.
+ */
+function isRefreshTimeout(error) {
+  return error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT';
+}
+
 function parseRetryAfterMs(error) {
   const raw = error?.response?.headers?.['retry-after'];
   if (!raw) return null;
@@ -110,7 +120,7 @@ async function postRefreshWithRetry() {
     try {
       return await runExclusiveRefresh(() => refreshClient.post('/api/v1/auth/refresh'));
     } catch (error) {
-      if (!isTransientRefreshFailure(error) || attempt >= REFRESH_MAX_ATTEMPTS) throw error;
+      if (!isTransientRefreshFailure(error) || isRefreshTimeout(error) || attempt >= REFRESH_MAX_ATTEMPTS) throw error;
       const delay = parseRetryAfterMs(error) ?? REFRESH_BASE_BACKOFF_MS * 2 ** (attempt - 1);
       if (waited + delay > REFRESH_MAX_TOTAL_WAIT_MS) throw error;
       waited += delay;
