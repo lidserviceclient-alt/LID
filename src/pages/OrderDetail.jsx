@@ -33,6 +33,7 @@ import {
   statusLabel
 } from "../components/orders/orderUtils.jsx";
 import { backofficeApi } from "../services/api.js";
+import { ZONE_SOURCE_LABELS, ZoneCheckBadge } from "./logistics/pricing/ZoneLocationSection.jsx";
 
 // Transfert pay-in -> wallet Paiement Pro (visible seulement si la fonction est active : walletTransfer absent sinon)
 const WALLET_STATUS = {
@@ -755,6 +756,36 @@ export default function OrderDetail() {
                 <p className="text-muted-foreground">Adresse</p>
                 <p className="font-medium">{detail.shipping?.address || "-"}</p>
               </div>
+              {detail.shipping?.zoneCheckStatus ? (
+                <div className="sm:col-span-2 rounded-md border border-border px-3 py-2" data-testid="order-zone-check">
+                  <p className="text-muted-foreground">Quartier de livraison</p>
+                  <p className="flex flex-wrap items-center gap-2 font-medium">
+                    <span>{detail.shipping.zoneCode || "—"}</span>
+                    <ZoneCheckBadge status={detail.shipping.zoneCheckStatus} />
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {detail.shipping.zoneDeterminedCode && detail.shipping.zoneDeterminedCode !== detail.shipping.zoneCode
+                      ? `Quartier déterminé d'après l'adresse : ${detail.shipping.zoneDeterminedCode}. `
+                      : ""}
+                    Source : {ZONE_SOURCE_LABELS[detail.shipping.zoneCheckSource] || detail.shipping.zoneCheckSource || "—"}
+                    {detail.shipping.zoneCheckDistanceM != null ? ` · ${detail.shipping.zoneCheckDistanceM} m du centre du quartier facturé` : ""}
+                    {detail.shipping.latitude != null && detail.shipping.longitude != null ? (
+                      <>
+                        {" · "}
+                        <a className="underline" target="_blank" rel="noreferrer noopener"
+                          href={`https://www.openstreetmap.org/?mlat=${detail.shipping.latitude}&mlon=${detail.shipping.longitude}#map=16/${detail.shipping.latitude}/${detail.shipping.longitude}`}>
+                          voir sur la carte
+                        </a>
+                      </>
+                    ) : null}
+                  </p>
+                  {detail.shipping.zoneCheckStatus === "MISMATCH" ? (
+                    <p className="mt-1 text-xs font-medium text-amber-800">
+                      À vérifier avant expédition : l'adresse semble située dans une autre zone tarifaire que le quartier facturé.
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
             <OrderShippingParcels orderId={detail.id} shippingCost={detail.amounts?.shipping} />
             {(detail.shipments || []).length === 0 ? (

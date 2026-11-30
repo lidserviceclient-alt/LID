@@ -8,6 +8,7 @@ import SettingsField, { SettingsTextarea } from "../../settings/components/Setti
 import { backofficeApi } from "../../../services/api.js";
 import { PricingSection } from "./PricingContext.jsx";
 import { fmt, num, activeTiers, tierRange } from "./pricingUtils.js";
+import { LocateSimulatorCard, ZoneLocationsCard } from "./ZoneLocationSection.jsx";
 
 /** Rattachement commune → zone tarifaire (modifiable ; une commune sans zone est traitée « hors zones »). */
 export function CommunesCard({ data, reload, onError, onSuccess }) {
@@ -58,7 +59,13 @@ export function CommunesCard({ data, reload, onError, onSuccess }) {
 export default function ZonesSection() {
   return (
     <PricingSection>
-      {({ data, reload, notify, onError }) => <CommunesCard data={data} reload={reload} onError={onError} onSuccess={notify} />}
+      {({ data, reload, notify, onError }) => (
+        <>
+          <CommunesCard data={data} reload={reload} onError={onError} onSuccess={notify} />
+          <ZoneLocationsCard onError={onError} onSuccess={notify} />
+          <LocateSimulatorCard communes={(data.zones || []).filter((z) => z.level === "COMMUNE")} />
+        </>
+      )}
     </PricingSection>
   );
 }

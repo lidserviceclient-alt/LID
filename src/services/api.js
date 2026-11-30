@@ -1024,6 +1024,12 @@ export const backofficeApi = {
     request("/api/v1/backoffice/shipping-pricing/geocode", { method: "POST", body: JSON.stringify({ address }) }),
   shippingPricingSaveZone: (code, payload) =>
     request(`/api/v1/backoffice/shipping-pricing/zones/${encodeURIComponent(code)}`, { method: "PUT", body: JSON.stringify(payload) }),
+  // Determination du quartier (docs/guide/23) : centres, rayons, alias et simulateur « adresse -> quartier »
+  shippingPricingZoneLocations: () => request("/api/v1/backoffice/shipping-pricing/zone-locations"),
+  shippingPricingSaveZoneLocation: (code, payload) =>
+    request(`/api/v1/backoffice/shipping-pricing/zone-locations/${encodeURIComponent(code)}`, { method: "PUT", body: JSON.stringify(payload) }),
+  shippingPricingLocate: (payload) =>
+    request("/api/v1/backoffice/shipping-pricing/locate", { method: "POST", body: JSON.stringify(payload) }),
   shippingPricingDeleteZone: (code) =>
     request(`/api/v1/backoffice/shipping-pricing/zones/${encodeURIComponent(code)}`, { method: "DELETE" }),
   shippingPricingSaveTier: (code, payload) =>
