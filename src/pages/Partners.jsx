@@ -5,6 +5,7 @@ import SectionHeader from "../components/ui/SectionHeader.jsx";
 import Badge from "../components/ui/Badge.jsx";
 import Button from "../components/ui/Button.jsx";
 import Input from "../components/ui/Input.jsx";
+import Textarea from "../components/ui/Textarea.jsx";
 import Select from "../components/ui/Select.jsx";
 import Modal from "../components/ui/Modal.jsx";
 import Label from "../components/ui/Label.jsx";
@@ -115,7 +116,13 @@ const statusUi = (status) => {
 
 // Dérogation : motif minimal (aligné sur le backend) et saisie de confirmation renforcée (même principe que les paramètres critiques).
 const OVERRIDE_REASON_MIN = 15;
+const OVERRIDE_REASON_MAX = 1000;
 const OVERRIDE_CONFIRM_WORD = "VALIDER";
+// Commentaire de refus : limite de la colonne registration_review_comment (varchar 2000).
+const REJECT_COMMENT_MAX = 2000;
+
+// Texte libre long : retour à la ligne forcé (même les chaînes sans espace), conteneur contraint pour les grilles/flex.
+const WRAP_TEXT = "min-w-0 break-words [overflow-wrap:anywhere]";
 
 const canOverrideDocuments = () => {
   const roles = getAuthenticatedUser()?.roles ?? [];
@@ -162,16 +169,26 @@ const payoutUi = (status) => {
 
 function DocumentPreview({ label, url }) {
   if (!url) {
-    return <div className="text-muted-foreground">{label}: -</div>;
+    return <div className={`text-muted-foreground ${WRAP_TEXT}`}>{label}: -</div>;
   }
   return (
-    <div className="rounded-xl border border-border bg-muted/20 p-3">
+    <div className="min-w-0 rounded-xl border border-border bg-muted/20 p-3">
       <div className="flex items-center justify-between gap-3">
-        <div className="text-sm font-semibold text-foreground">{label}</div>
-        <a className="text-xs font-medium text-primary underline" href={url} target="_blank" rel="noreferrer">
+        <div className={`${WRAP_TEXT} text-sm font-semibold text-foreground`}>{label}</div>
+        <a className="shrink-0 text-xs font-medium text-primary underline" href={url} target="_blank" rel="noreferrer">
           Ouvrir
         </a>
       </div>
+    </div>
+  );
+}
+
+// Cellule de liste : valeur tronquée (une ligne) avec le texte complet en infobulle. La fiche détaillée affiche tout.
+function TruncatedCell({ value, className = "", maxWidth = "max-w-[14rem]" }) {
+  const text = value || "-";
+  return (
+    <div className={`${maxWidth} min-w-0 truncate ${className}`} title={text}>
+      {text}
     </div>
   );
 }
@@ -577,18 +594,20 @@ export default function Partners() {
               return (
                 <TRow key={row.partnerId}>
                   <TCell>
-                    <div className="space-y-1">
-                      <div className="font-semibold text-foreground">{fullName}</div>
-                      <div className="text-xs text-muted-foreground">{row?.email || "-"}</div>
+                    <div className="max-w-[14rem] space-y-1">
+                      <TruncatedCell value={fullName} className="font-semibold text-foreground" />
+                      <TruncatedCell value={row?.email} className="text-xs text-muted-foreground" />
                     </div>
                   </TCell>
                   <TCell>
-                    <div className="space-y-1">
-                      <div className="font-semibold text-foreground">{row?.shopName || "-"}</div>
-                      <div className="text-xs text-muted-foreground">{row?.phoneNumber || "-"}</div>
+                    <div className="max-w-[14rem] space-y-1">
+                      <TruncatedCell value={row?.shopName} className="font-semibold text-foreground" />
+                      <TruncatedCell value={row?.phoneNumber} className="text-xs text-muted-foreground" />
                     </div>
                   </TCell>
-                  <TCell>{row?.mainCategoryName || "-"}</TCell>
+                  <TCell>
+                    <TruncatedCell value={row?.mainCategoryName} maxWidth="max-w-[10rem]" />
+                  </TCell>
                   <TCell>
                     <div className="flex flex-wrap gap-1">
                       <Badge label={ui.label} variant={ui.variant} />
@@ -1037,8 +1056,8 @@ export default function Partners() {
         title="Détails partenaire"
         footer={
           <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-            <div className="text-xs text-muted-foreground font-mono">{detailPartnerId || ""}</div>
-            <div className="flex items-center gap-2">
+            <div className="min-w-0 max-w-full break-all text-xs text-muted-foreground font-mono">{detailPartnerId || ""}</div>
+            <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" onClick={closeDetail}>
                 Fermer
               </Button>
@@ -1068,23 +1087,23 @@ export default function Partners() {
         ) : detailError ? (
           <div className="text-sm text-destructive">{detailError}</div>
         ) : detail ? (
-          <div className="space-y-5">
+          <div className="space-y-5 min-w-0">
             <div className="grid gap-3 md:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Nom</div>
-                <div className="font-semibold text-foreground">
+                <div className={`font-semibold text-foreground ${WRAP_TEXT}`}>
                   {`${detail.firstName || ""} ${detail.lastName || ""}`.trim() || "-"}
                 </div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Email</div>
-                <div className="font-semibold text-foreground">{detail.email || "-"}</div>
+                <div className={`font-semibold text-foreground ${WRAP_TEXT}`}>{detail.email || "-"}</div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Téléphone</div>
-                <div className="font-semibold text-foreground">{detail.phoneNumber || "-"}</div>
+                <div className={`font-semibold text-foreground ${WRAP_TEXT}`}>{detail.phoneNumber || "-"}</div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Statut</div>
                 <div className="mt-1">
                   <div className="flex flex-wrap items-center gap-1">
@@ -1100,42 +1119,42 @@ export default function Partners() {
             </div>
 
             <div className="grid gap-3 md:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Boutique</div>
-                <div className="font-semibold text-foreground">{detail.shopName || "-"}</div>
+                <div className={`font-semibold text-foreground ${WRAP_TEXT}`}>{detail.shopName || "-"}</div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Catégorie principale</div>
-                <div className="font-semibold text-foreground">{detail.mainCategoryId ?? "-"}</div>
+                <div className={`font-semibold text-foreground ${WRAP_TEXT}`}>{detail.mainCategoryId ?? "-"}</div>
               </div>
             </div>
 
             <div className="grid gap-3 md:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Adresse</div>
-                <div className="font-semibold text-foreground">{detail.headOfficeAddress || "-"}</div>
+                <div className={`font-semibold text-foreground whitespace-pre-wrap ${WRAP_TEXT}`}>{detail.headOfficeAddress || "-"}</div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Ville / Pays</div>
-                <div className="font-semibold text-foreground">
+                <div className={`font-semibold text-foreground ${WRAP_TEXT}`}>
                   {[detail.city, detail.country].filter(Boolean).join(" / ") || "-"}
                 </div>
               </div>
             </div>
 
             <div className="grid gap-3 md:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Contrat</div>
                 <Badge label={detail.contractAccepted ? "Accepté" : "Non accepté"} variant={detail.contractAccepted ? "success" : "warning"} />
                 {detail.contractAccepted && (
-                  <div className="mt-1 text-xs text-muted-foreground">
+                  <div className={`mt-1 text-xs text-muted-foreground ${WRAP_TEXT}`}>
                     Version {detail.contractVersion || "inconnue (avant traçage)"}
                     {detail.contractAcceptedAt ? ` - accepté le ${formatDate(detail.contractAcceptedAt)}` : ""}
                     {!detail.contractUpToDate && " - version périmée, ré-acceptation demandée au partenaire"}
                   </div>
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Documents</div>
                 <div className="mt-2 grid gap-3">
                   <DocumentPreview label="Registre commerce" url={detail.businessRegistrationDocumentUrl} />
@@ -1147,14 +1166,18 @@ export default function Partners() {
             </div>
 
             <div className="grid gap-3 md:grid-cols-2">
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">N° DFE</div>
-                <div className="font-semibold text-foreground">{detail.dfeNumber || "-"}</div>
+                <div className={`font-semibold text-foreground ${WRAP_TEXT}`}>{detail.dfeNumber || "-"}</div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-xs text-muted-foreground">Pièces de vérification</div>
                 {Array.isArray(detail.missingVerificationItems) && detail.missingVerificationItems.length > 0 ? (
-                  <Badge label={`Manquant : ${detail.missingVerificationItems.join(", ")}`} variant="warning" />
+                  <Badge
+                    label={`Manquant : ${detail.missingVerificationItems.join(", ")}`}
+                    variant="warning"
+                    className="max-w-full whitespace-normal rounded-lg text-left [overflow-wrap:anywhere]"
+                  />
                 ) : (
                   <Badge label="Dossier complet" variant="success" />
                 )}
@@ -1164,18 +1187,24 @@ export default function Partners() {
             <PartnerLogisticsModeSection partnerId={detail.partnerId || detailPartnerId} onChanged={() => loadPartners(page).catch(() => {})} />
 
             {confirmAction === "reject" ? (
-              <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
+              <div className="min-w-0 rounded-lg border border-border bg-muted/30 p-4 space-y-3">
                 <div className="text-sm font-semibold text-foreground">Confirmer le refus</div>
                 <div className="space-y-2">
                   <Label htmlFor="rejectComment">Motif (optionnel)</Label>
-                  <Input
+                  <Textarea
                     id="rejectComment"
+                    rows={3}
+                    maxLength={REJECT_COMMENT_MAX}
                     value={rejectComment}
                     onChange={(e) => setRejectComment(e.target.value)}
                     placeholder="Ex: documents incomplets"
+                    aria-describedby="rejectComment-count"
                   />
+                  <p id="rejectComment-count" className="text-right text-xs text-muted-foreground">
+                    {rejectComment.length} / {REJECT_COMMENT_MAX} caractères
+                  </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button variant="outline" onClick={() => setConfirmAction(null)} disabled={decisionLoading}>
                     Annuler
                   </Button>
@@ -1187,10 +1216,10 @@ export default function Partners() {
             ) : null}
 
             {confirmAction === "approve" && !needsOverride ? (
-              <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
+              <div className="min-w-0 rounded-lg border border-border bg-muted/30 p-4 space-y-3">
                 <div className="text-sm font-semibold text-foreground">Confirmer l’approbation</div>
-                {decisionError ? <div role="alert" className="text-sm text-destructive">{decisionError}</div> : null}
-                <div className="flex items-center gap-2">
+                {decisionError ? <div role="alert" className="text-sm text-destructive break-words [overflow-wrap:anywhere]">{decisionError}</div> : null}
+                <div className="flex flex-wrap items-center gap-2">
                   <Button variant="outline" onClick={() => setConfirmAction(null)} disabled={decisionLoading}>
                     Annuler
                   </Button>
@@ -1202,33 +1231,42 @@ export default function Partners() {
             ) : null}
 
             {confirmAction === "approve" && needsOverride ? (
-              <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-4 space-y-3" data-testid="override-confirm">
+              <div className="min-w-0 rounded-lg border border-destructive/50 bg-destructive/5 p-4 space-y-3" data-testid="override-confirm">
                 <div className="text-sm font-semibold text-destructive">Valider un dossier incomplet (dérogation)</div>
                 <div className="text-sm text-foreground">Pièces manquantes :</div>
-                <ul className="list-disc pl-5 text-sm text-foreground" data-testid="override-missing-list">
+                <ul className="max-h-40 min-w-0 overflow-y-auto list-disc pl-5 text-sm text-foreground" data-testid="override-missing-list">
                   {missingItems.map((item) => (
-                    <li key={item}>{item}</li>
+                    <li key={item} className="break-words [overflow-wrap:anywhere]">{item}</li>
                   ))}
                 </ul>
-                <div className="text-sm text-muted-foreground">
+                <div className="text-sm text-muted-foreground break-words">
                   Attention : en validant, le partenaire pourra publier des produits, vendre et être payé (reversements) sans dossier complet.
                   La dérogation est tracée (auteur, date, pièces manquantes, motif) et le dossier restera marqué « Validé avec dérogation ».
                   Le motif reste interne et n’est pas communiqué au partenaire.
                 </div>
                 {!overrideAllowed ? (
-                  <div role="alert" className="text-sm text-destructive">
+                  <div role="alert" className="text-sm text-destructive break-words">
                     Seul un super administrateur peut valider un dossier incomplet. Demandez-lui de le faire ou faites compléter le dossier.
                   </div>
                 ) : (
                   <>
                     <div className="space-y-2">
                       <Label htmlFor="overrideReason">Motif de la dérogation (obligatoire, {OVERRIDE_REASON_MIN} caractères minimum)</Label>
-                      <Input
+                      <Textarea
                         id="overrideReason"
+                        rows={3}
+                        maxLength={OVERRIDE_REASON_MAX}
                         value={overrideReason}
                         onChange={(e) => setOverrideReason(e.target.value)}
                         placeholder="Ex: dossier papier reçu en main propre, scan à venir"
+                        aria-describedby="overrideReason-count"
                       />
+                      <p id="overrideReason-count" className={`text-right text-xs ${overrideReasonOk ? "text-muted-foreground" : "text-destructive"}`}>
+                        {overrideReason.trim().length < OVERRIDE_REASON_MIN
+                          ? `Encore ${OVERRIDE_REASON_MIN - overrideReason.trim().length} caractère(s) minimum · `
+                          : ""}
+                        {overrideReason.length} / {OVERRIDE_REASON_MAX}
+                      </p>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="overrideTyped">Tapez {OVERRIDE_CONFIRM_WORD} pour confirmer</Label>
@@ -1242,8 +1280,8 @@ export default function Partners() {
                     </div>
                   </>
                 )}
-                {decisionError ? <div role="alert" className="text-sm text-destructive">{decisionError}</div> : null}
-                <div className="flex items-center gap-2">
+                {decisionError ? <div role="alert" className="text-sm text-destructive break-words [overflow-wrap:anywhere]">{decisionError}</div> : null}
+                <div className="flex flex-wrap items-center gap-2">
                   <Button variant="outline" onClick={() => setConfirmAction(null)} disabled={decisionLoading}>
                     Annuler
                   </Button>
