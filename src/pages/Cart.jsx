@@ -407,10 +407,10 @@ export default function Cart() {
           initial="hidden"
           animate="visible"
           variants={containerVariants}
-          className="grid grid-cols-1 lg:grid-cols-3 gap-8"
+          className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-[auto_1fr] gap-x-8 gap-y-8 lg:gap-y-6"
         >
           {/* Cart Items Section */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 lg:col-start-1 lg:row-start-1 space-y-6">
             <div className="flex items-center justify-between mb-6">
               <h1 className="text-2xl font-bold text-neutral-900 dark:text-white flex items-center gap-3">
                 <ShoppingBag className="text-orange-600" />
@@ -558,67 +558,10 @@ export default function Cart() {
               </div>
             </div>
 
-            {/* Recommendations Section */}
-            <div className="pt-8">
-              <h3 className="text-xl font-bold text-neutral-900 dark:text-white mb-4">Vous aimerez aussi</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {(isLoadingRecommendations ? [] : recommendedProducts).map(product => (
-                  <motion.div 
-                    key={product.id}
-                    whileHover={{ y: -5 }}
-                    className="bg-white dark:bg-neutral-900 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col gap-3"
-                  >
-                    <div className="aspect-square bg-neutral-100 dark:bg-neutral-800 rounded-lg overflow-hidden p-4">
-                      <img
-                        src={resolveBackendAssetUrl(product?.imageUrl) || "/imgs/logo.png"}
-                        alt={product?.name || ""}
-                        className="w-full h-full object-contain mix-blend-multiply dark:mix-blend-normal"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = "/imgs/logo.png";
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <h4 className="font-medium text-neutral-900 dark:text-white line-clamp-1">{product.name}</h4>
-                      <p className="text-sm text-neutral-500 dark:text-neutral-400">{product.brand}</p>
-                    </div>
-                    <div className="flex items-center justify-between mt-auto">
-                      <span className="font-bold text-neutral-900 dark:text-white">{product.price.toLocaleString()} FCFA</span>
-                      <button 
-                        onClick={() =>
-                          addToCart({
-                            id: product.id,
-                            name: product.name,
-                            brand: product.brand,
-                            price: Number(product.price) || 0,
-                            quantity: 1,
-                            size: "Unique",
-                            color: "Standard",
-                            imageUrl: product.imageUrl,
-                            referenceProduitPartenaire: product.referenceProduitPartenaire
-                          })
-                        }
-                        className="p-2 bg-orange-100 dark:bg-orange-900/20 text-orange-600 rounded-full hover:bg-orange-600 hover:text-white transition-colors"
-                      >
-                        <Plus size={16} />
-                      </button>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex justify-between items-center mt-8">
-              <Link to="/shop" className="flex items-center gap-2 text-neutral-600 hover:text-orange-600 transition-colors font-medium">
-                <ArrowLeft size={18} />
-                Continuer mes achats
-              </Link>
-            </div>
           </div>
 
-          {/* Order Summary Section */}
-          <div className="lg:col-span-1">
+          {/* Order Summary Section : dans le DOM avant les recommandations (mobile), colonne droite sur toute la hauteur (lg) */}
+          <div className="lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:row-span-2">
             <motion.div 
               variants={itemVariants}
               className="bg-white dark:bg-neutral-900 rounded-2xl shadow-sm border border-neutral-200 dark:border-neutral-800 p-6 sticky top-24"
@@ -760,6 +703,68 @@ export default function Cart() {
               </div>
             </motion.div>
           </div>
+
+          {/* Recommendations Section */}
+          <div className="lg:col-span-2 lg:col-start-1 lg:row-start-2 lg:self-start">
+            <div className="lg:pt-8">
+              <h3 className="text-xl font-bold text-neutral-900 dark:text-white mb-4">Vous aimerez aussi</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                {(isLoadingRecommendations ? [] : recommendedProducts).map(product => (
+                  <motion.div 
+                    key={product.id}
+                    whileHover={{ y: -5 }}
+                    className="bg-white dark:bg-neutral-900 p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 flex flex-col gap-3"
+                  >
+                    <div className="aspect-square bg-neutral-100 dark:bg-neutral-800 rounded-lg overflow-hidden p-4">
+                      <img
+                        src={resolveBackendAssetUrl(product?.imageUrl) || "/imgs/logo.png"}
+                        alt={product?.name || ""}
+                        className="w-full h-full object-contain mix-blend-multiply dark:mix-blend-normal"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = "/imgs/logo.png";
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <h4 className="font-medium text-neutral-900 dark:text-white line-clamp-1">{product.name}</h4>
+                      <p className="text-sm text-neutral-500 dark:text-neutral-400">{product.brand}</p>
+                    </div>
+                    <div className="flex items-center justify-between mt-auto">
+                      <span className="font-bold text-neutral-900 dark:text-white">{product.price.toLocaleString()} FCFA</span>
+                      <button 
+                        onClick={() =>
+                          addToCart({
+                            id: product.id,
+                            name: product.name,
+                            brand: product.brand,
+                            price: Number(product.price) || 0,
+                            quantity: 1,
+                            size: "Unique",
+                            color: "Standard",
+                            imageUrl: product.imageUrl,
+                            referenceProduitPartenaire: product.referenceProduitPartenaire
+                          })
+                        }
+                        className="p-2 bg-orange-100 dark:bg-orange-900/20 text-orange-600 rounded-full hover:bg-orange-600 hover:text-white transition-colors"
+                      >
+                        <Plus size={16} />
+                      </button>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-between items-center mt-6">
+              <Link to="/shop" className="flex items-center gap-2 text-neutral-600 hover:text-orange-600 transition-colors font-medium">
+                <ArrowLeft size={18} />
+                Continuer mes achats
+              </Link>
+            </div>
+          </div>
+
+
         </motion.div>
       </div>
       
