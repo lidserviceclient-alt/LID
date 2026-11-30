@@ -147,10 +147,14 @@ async function request(path, options = {}, retryAuth = true) {
   if (!res.ok) {
     const contentType = res.headers.get("content-type") || "";
     let message = `Request failed: ${res.status}`;
+    let errorKey = null;
+    let errorDetails = null;
 
     if (contentType.includes("application/json")) {
       const payload = await res.json().catch(() => null);
       message = payload?.errorMessage || payload?.message || message;
+      errorKey = payload?.errorKey || null;
+      errorDetails = Array.isArray(payload?.errorDetails) ? payload.errorDetails : null;
     } else {
       const text = await res.text();
       if (text) message = text;
@@ -175,7 +179,9 @@ async function request(path, options = {}, retryAuth = true) {
       }
     }
 
-    if (res.status === 401 || res.status === 403) {
+    // 403 « métier » (code d'erreur explicite, ex. dérogation réservée au SUPER_ADMIN) : ce n'est pas une session expirée.
+    const businessForbidden = res.status === 403 && Boolean(errorKey);
+    if (res.status === 401 || (res.status === 403 && !businessForbidden)) {
       clearAccessToken();
       if (typeof window !== "undefined") {
         const currentPath = window.location?.pathname || "";
@@ -190,7 +196,11 @@ async function request(path, options = {}, retryAuth = true) {
       throw new Error(TOO_MANY_REQUESTS_MESSAGE);
     }
 
-    throw new Error(message);
+    const apiError = new Error(message);
+    apiError.status = res.status;
+    apiError.errorKey = errorKey;
+    apiError.errorDetails = errorDetails;
+    throw apiError;
   }
 
   if (res.status === 204) {
@@ -940,9 +950,11 @@ export const backofficeApi = {
       method: "PUT",
       body: JSON.stringify(payload || {})
     }),
-  approvePartner: (id) =>
+  // payload optionnel : { overrideMissingDocuments: true, reason } = validation par dérogation (SUPER_ADMIN, motif obligatoire).
+  approvePartner: (id, payload) =>
     request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/approve`, {
-      method: "POST"
+      method: "POST",
+      ...(payload ? { body: JSON.stringify(payload) } : {})
     }),
   rejectPartner: (id, payload) =>
     request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/reject`, {

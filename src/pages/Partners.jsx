@@ -10,6 +10,7 @@ import Modal from "../components/ui/Modal.jsx";
 import Label from "../components/ui/Label.jsx";
 import { Table, THead, TRow, TCell } from "../components/ui/Table.jsx";
 import { backofficeApi } from "../services/api.js";
+import { getAuthenticatedUser } from "../services/auth.js";
 import { LogisticsModeBadge, PartnerLogisticsModeSection } from "../components/logistics/LogisticsMode.jsx";
 
 const STATUS_OPTIONS = [
@@ -112,6 +113,27 @@ const statusUi = (status) => {
   return { label: s || "-", variant: "outline" };
 };
 
+// Dérogation : motif minimal (aligné sur le backend) et saisie de confirmation renforcée (même principe que les paramètres critiques).
+const OVERRIDE_REASON_MIN = 15;
+const OVERRIDE_CONFIRM_WORD = "VALIDER";
+
+const canOverrideDocuments = () => {
+  const roles = getAuthenticatedUser()?.roles ?? [];
+  // Rôles inconnus (jeton sans claim) : on laisse tenter, le backend reste l'autorité (403 PARTNER_OVERRIDE_FORBIDDEN).
+  return roles.length === 0 || roles.some((r) => `${r}`.replace(/^ROLE_/, "") === "SUPER_ADMIN");
+};
+
+const overrideBadgeTitle = (detail) => {
+  const parts = ["Validé avec dérogation (dossier incomplet)"];
+  if (detail?.overrideReason) parts.push(`Motif : ${detail.overrideReason}`);
+  if (detail?.overrideBy) parts.push(`Par : ${detail.overrideBy}`);
+  if (detail?.overrideAt) parts.push(`Le : ${formatDate(detail.overrideAt)}`);
+  if (Array.isArray(detail?.overrideMissingItems) && detail.overrideMissingItems.length > 0) {
+    parts.push(`Pièces manquantes : ${detail.overrideMissingItems.join(", ")}`);
+  }
+  return parts.join("\n");
+};
+
 const payoutUi = (status) => {
   const normalized = `${status || ""}`.trim().toUpperCase();
   if (normalized === "PAID_MANUAL") {
@@ -190,6 +212,9 @@ export default function Partners() {
   const [decisionLoading, setDecisionLoading] = useState(false);
   const [rejectComment, setRejectComment] = useState("");
   const [confirmAction, setConfirmAction] = useState(null);
+  const [overrideReason, setOverrideReason] = useState("");
+  const [overrideTyped, setOverrideTyped] = useState("");
+  const [decisionError, setDecisionError] = useState("");
   const [selectedPartnerSummary, setSelectedPartnerSummary] = useState(null);
 
   const statusOptions = useMemo(() => STATUS_OPTIONS, []);
@@ -432,23 +457,50 @@ export default function Partners() {
     setDetail(null);
     setRejectComment("");
     setConfirmAction(null);
+    resetDecisionForm();
+  };
+
+  const resetDecisionForm = () => {
+    setOverrideReason("");
+    setOverrideTyped("");
+    setDecisionError("");
+  };
+
+  const missingItems = Array.isArray(detail?.missingVerificationItems) ? detail.missingVerificationItems : [];
+  // Dossier incomplet et pas encore validé : « Approuver » passe par la confirmation de dérogation.
+  const needsOverride = detail?.registrationStatus !== "VERIFIED" && missingItems.length > 0;
+  const overrideReasonOk = overrideReason.trim().length >= OVERRIDE_REASON_MIN;
+  const overrideTypedOk = overrideTyped.trim().toUpperCase() === OVERRIDE_CONFIRM_WORD;
+  const overrideAllowed = canOverrideDocuments();
+
+  const openApprove = () => {
+    resetDecisionForm();
+    setConfirmAction("approve");
   };
 
   const approve = async () => {
     if (!detailPartnerId) return;
     setDecisionLoading(true);
     try {
-      await backofficeApi.approvePartner(detailPartnerId);
+      if (needsOverride) {
+        if (!overrideAllowed || !overrideReasonOk || !overrideTypedOk) return;
+        await backofficeApi.approvePartner(detailPartnerId, { overrideMissingDocuments: true, reason: overrideReason.trim() });
+      } else {
+        await backofficeApi.approvePartner(detailPartnerId);
+      }
+      setConfirmAction(null);
+      resetDecisionForm();
       await loadDetail(detailPartnerId);
       if (paymentPartnerId === detailPartnerId) {
         await loadTransactions(paymentPartnerId, transactionPage, transactionFilters);
       }
       await loadPartners(page);
     } catch (err) {
-      setDetailError(err?.message || "Action impossible.");
+      // Erreur affichée dans la confirmation (la fiche reste visible) : 400 motif, 403 rôle, 422 pièces manquantes, réseau.
+      const details = Array.isArray(err?.errorDetails) && err.errorDetails.length > 0 ? ` (${err.errorDetails.join(", ")})` : "";
+      setDecisionError(`${err?.message || "Action impossible."}${err?.errorKey === "PARTNER_DOCUMENTS_MISSING" ? "" : details}`);
     } finally {
       setDecisionLoading(false);
-      setConfirmAction(null);
     }
   };
 
@@ -540,6 +592,11 @@ export default function Partners() {
                   <TCell>
                     <div className="flex flex-wrap gap-1">
                       <Badge label={ui.label} variant={ui.variant} />
+                      {row?.verifiedWithOverride ? (
+                        <span title="Validé avec dérogation (dossier incomplet) : ouvrez la fiche pour le motif, l'auteur et la date" data-testid="override-badge-row">
+                          <Badge label="Validé avec dérogation" variant="warning" />
+                        </span>
+                      ) : null}
                       <LogisticsModeBadge mode={row?.logisticsMode} />
                     </div>
                   </TCell>
@@ -994,9 +1051,10 @@ export default function Partners() {
                 Refuser
               </Button>
               <Button
-                onClick={() => setConfirmAction("approve")}
-                disabled={decisionLoading || detailLoading || (detail?.registrationStatus !== "VERIFIED" && (detail?.missingVerificationItems?.length ?? 0) > 0)}
-                title={(detail?.missingVerificationItems?.length ?? 0) > 0 ? `Pièces manquantes : ${detail.missingVerificationItems.join(", ")}` : undefined}
+                onClick={openApprove}
+                disabled={decisionLoading || detailLoading || !detail}
+                variant={needsOverride ? "destructive" : undefined}
+                title={missingItems.length > 0 ? `Pièces manquantes : ${missingItems.join(", ")}` : undefined}
               >
                 <Check className="mr-2 h-4 w-4" />
                 Approuver
@@ -1029,7 +1087,14 @@ export default function Partners() {
               <div>
                 <div className="text-xs text-muted-foreground">Statut</div>
                 <div className="mt-1">
-                  <Badge {...statusUi(detail.registrationStatus)} />
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Badge {...statusUi(detail.registrationStatus)} />
+                    {detail.verifiedWithOverride ? (
+                      <span title={overrideBadgeTitle(detail)} data-testid="override-badge">
+                        <Badge label="Validé avec dérogation" variant="warning" />
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1121,15 +1186,73 @@ export default function Partners() {
               </div>
             ) : null}
 
-            {confirmAction === "approve" ? (
+            {confirmAction === "approve" && !needsOverride ? (
               <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
                 <div className="text-sm font-semibold text-foreground">Confirmer l’approbation</div>
+                {decisionError ? <div role="alert" className="text-sm text-destructive">{decisionError}</div> : null}
                 <div className="flex items-center gap-2">
                   <Button variant="outline" onClick={() => setConfirmAction(null)} disabled={decisionLoading}>
                     Annuler
                   </Button>
                   <Button onClick={approve} disabled={decisionLoading}>
                     {decisionLoading ? "Traitement..." : "Confirmer"}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {confirmAction === "approve" && needsOverride ? (
+              <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-4 space-y-3" data-testid="override-confirm">
+                <div className="text-sm font-semibold text-destructive">Valider un dossier incomplet (dérogation)</div>
+                <div className="text-sm text-foreground">Pièces manquantes :</div>
+                <ul className="list-disc pl-5 text-sm text-foreground" data-testid="override-missing-list">
+                  {missingItems.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+                <div className="text-sm text-muted-foreground">
+                  Attention : en validant, le partenaire pourra publier des produits, vendre et être payé (reversements) sans dossier complet.
+                  La dérogation est tracée (auteur, date, pièces manquantes, motif) et le dossier restera marqué « Validé avec dérogation ».
+                  Le motif reste interne et n’est pas communiqué au partenaire.
+                </div>
+                {!overrideAllowed ? (
+                  <div role="alert" className="text-sm text-destructive">
+                    Seul un super administrateur peut valider un dossier incomplet. Demandez-lui de le faire ou faites compléter le dossier.
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor="overrideReason">Motif de la dérogation (obligatoire, {OVERRIDE_REASON_MIN} caractères minimum)</Label>
+                      <Input
+                        id="overrideReason"
+                        value={overrideReason}
+                        onChange={(e) => setOverrideReason(e.target.value)}
+                        placeholder="Ex: dossier papier reçu en main propre, scan à venir"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="overrideTyped">Tapez {OVERRIDE_CONFIRM_WORD} pour confirmer</Label>
+                      <Input
+                        id="overrideTyped"
+                        value={overrideTyped}
+                        onChange={(e) => setOverrideTyped(e.target.value)}
+                        placeholder={OVERRIDE_CONFIRM_WORD}
+                        autoComplete="off"
+                      />
+                    </div>
+                  </>
+                )}
+                {decisionError ? <div role="alert" className="text-sm text-destructive">{decisionError}</div> : null}
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" onClick={() => setConfirmAction(null)} disabled={decisionLoading}>
+                    Annuler
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    onClick={approve}
+                    disabled={decisionLoading || !overrideAllowed || !overrideReasonOk || !overrideTypedOk}
+                  >
+                    {decisionLoading ? "Traitement..." : "Valider malgré les pièces manquantes"}
                   </Button>
                 </div>
               </div>
