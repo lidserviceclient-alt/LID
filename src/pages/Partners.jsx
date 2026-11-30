@@ -1062,6 +1062,13 @@ export default function Partners() {
               <div>
                 <div className="text-xs text-muted-foreground">Contrat</div>
                 <Badge label={detail.contractAccepted ? "Accepté" : "Non accepté"} variant={detail.contractAccepted ? "success" : "warning"} />
+                {detail.contractAccepted && (
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    Version {detail.contractVersion || "inconnue (avant traçage)"}
+                    {detail.contractAcceptedAt ? ` - accepté le ${formatDate(detail.contractAcceptedAt)}` : ""}
+                    {!detail.contractUpToDate && " - version périmée, ré-acceptation demandée au partenaire"}
+                  </div>
+                )}
               </div>
               <div>
                 <div className="text-xs text-muted-foreground">Documents</div>
