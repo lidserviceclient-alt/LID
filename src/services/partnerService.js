@@ -52,3 +52,12 @@ export const getPartnerRegistrationAggregate = async () => {
     const { data } = await api.get('/api/v1/partners/register/aggregate');
     return data;
 };
+
+/**
+ * (Ré-)accepte le contrat de partenariat en vigueur ; la version lue est envoyée pour que l'API refuse un texte périmé.
+ * @param {string} contractVersion
+ */
+export const acceptPartnerContract = async (contractVersion) => {
+    const { data } = await api.post('/api/v1/partners/me/contract/accept', { contractAccepted: true, contractVersion });
+    return data;
+};

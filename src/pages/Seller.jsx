@@ -1,6 +1,4 @@
 import PageSEO from "@/components/PageSEO";
-import { useAppConfig } from "@/features/appConfig/useAppConfig.js";
-import { getPartnerCommissionPercent } from "@/utils/policy.js";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -29,7 +27,8 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { jsPDF } from "jspdf";
+import PartnerContractText, { printPartnerContract, downloadPartnerContractPdf } from "@/components/partner/PartnerContractText.jsx";
+import { CONTRACT_VERSION } from "@/assets/data/partnerContract.js";
 import { isAuthenticated, getCurrentUserPayload, logout, getUserProfile, refreshSession, loginPartnerLocal, storeAccessToken } from "@/services/authService";
 import { uploadFile } from "@/services/fileStorageService";
 import { getPartnerRegistrationAggregate, upgradeToPartner, registerPartnerStep1, registerPartnerStep2, registerPartnerStep3, registerPartnerStep4 } from "@/services/partnerService";
@@ -267,82 +266,25 @@ function FileUploadZone({ label, accept, onChange, value }) {
   );
 }
 
-// Contenu fictif pour démonstration — à remplacer par le vrai contrat de partenariat.
-const CONTRACT_VERSION = "Contrat Partenaire Vendeur v1.0";
-// La commission est lue depuis la configuration du back-office (utils/policy.js).
-const buildContractSections = (commissionPercent) => [
-  { title: "1. Objet du contrat", body: "Le présent contrat a pour objet de définir les conditions dans lesquelles le Vendeur propose ses produits sur la plateforme Life Distribution (LID)." },
-  { title: "2. Obligations du Vendeur", body: "Le Vendeur s'engage à proposer des produits conformes, à respecter les délais de livraison indiqués et à fournir un service client de qualité. Toute contrefaçon est strictement interdite." },
-  { title: "3. Commission et Paiement", body: `LID prélève une commission de ${commissionPercent}% sur chaque vente réalisée, calculée sur le prix TTC des articles ; la TVA applicable à la commission est facturée en supplément. Les sommes dues sont reversées dans un délai de 14 jours ouvrés après confirmation de la livraison, déduction faite de la commission (TVA incluse) et des frais de paiement (encaissement et reversement) Mobile Money ou bancaire, à la charge du Vendeur, sur le compte fourni par le Vendeur.` },
-  { title: "4. Résiliation", body: "Chaque partie peut résilier le contrat avec un préavis de 30 jours. En cas de manquement grave, LID se réserve le droit de suspendre le compte immédiatement." },
-  { title: "5. Confidentialité", body: "Les parties s'engagent à garder confidentielles toutes les informations commerciales échangées." },
-];
-
-function downloadContractPdf(sections) {
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
-  const marginX = 48;
-  const maxWidth = 595 - marginX * 2;
-  let y = 64;
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.text("CONDITIONS GÉNÉRALES DE PARTENARIAT - LID", marginX, y);
-  y += 20;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(120);
-  doc.text(CONTRACT_VERSION, marginX, y);
-  doc.setTextColor(20);
-  y += 28;
-
-  for (const section of sections) {
-    if (y > 760) {
-      doc.addPage();
-      y = 64;
-    }
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(11);
-    doc.text(section.title, marginX, y);
-    y += 16;
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    const lines = doc.splitTextToSize(section.body, maxWidth);
-    doc.text(lines, marginX, y);
-    y += lines.length * 14 + 14;
-  }
-
-  doc.save("contrat-partenaire-lid.pdf");
-}
-
 function PDFContractViewer({ onAccept, accepted }) {
-  const { data: appConfig } = useAppConfig();
-  const commissionPercent = getPartnerCommissionPercent(appConfig);
-  const contractSections = buildContractSections(commissionPercent);
   return (
     <div className="bg-neutral-50 rounded-2xl border border-neutral-200 overflow-hidden">
-      <div className="bg-white border-b border-neutral-200 px-4 py-3 flex items-center justify-between">
+      <div className="bg-white border-b border-neutral-200 px-4 py-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-neutral-700 font-bold text-sm">
           <FileText size={16} className="text-[#6aa200]" />
-          {CONTRACT_VERSION}
+          Contrat de partenariat vendeur - v{CONTRACT_VERSION}
         </div>
-        <button
-          type="button"
-          onClick={() => downloadContractPdf(contractSections)}
-          className="text-xs font-bold text-[#6aa200] hover:underline"
-        >
-          Télécharger PDF
-        </button>
+        <div className="flex items-center gap-4">
+          <button type="button" onClick={() => printPartnerContract()} className="text-xs font-bold text-[#6aa200] hover:underline">
+            Imprimer
+          </button>
+          <button type="button" onClick={() => downloadPartnerContractPdf()} className="text-xs font-bold text-[#6aa200] hover:underline">
+            Télécharger PDF
+          </button>
+        </div>
       </div>
 
-      {/* Contenu fictif pour démonstration — à remplacer par le vrai contrat de partenariat */}
-      <div className="h-64 overflow-y-auto p-6 text-xs text-neutral-600 space-y-4 leading-relaxed font-serif bg-white">
-        <p className="font-bold text-neutral-900 text-sm">CONDITIONS GÉNÉRALES DE PARTENARIAT - LID</p>
-        {contractSections.map((section) => (
-          <p key={section.title}><strong>{section.title} :</strong> {section.body}</p>
-        ))}
-        <p className="italic text-neutral-400">... (Suite du contrat fictif pour démonstration) ...</p>
-        <div className="h-20" /> {/* Spacer for scroll feel */}
-      </div>
+      <PartnerContractText className="h-72 overflow-y-auto p-6 text-xs text-neutral-600 bg-white" />
 
       <div className="p-4 bg-neutral-50 border-t border-neutral-200">
         <label className="flex items-start gap-3 cursor-pointer group">
@@ -354,7 +296,7 @@ function PDFContractViewer({ onAccept, accepted }) {
           </div>
           <input type="checkbox" className="hidden" checked={accepted} onChange={(e) => onAccept(e.target.checked)} />
           <div className="text-sm text-neutral-600">
-            Je certifie avoir lu et j'accepte les <span className="font-bold text-neutral-900">Conditions Générales de Partenariat</span> ainsi que la politique de confidentialité.
+            Je certifie avoir lu et j'accepte le <span className="font-bold text-neutral-900">Contrat de partenariat vendeur marketplace</span> (version {CONTRACT_VERSION}) ainsi que ses annexes : politique de confidentialité, conditions générales de vente et conditions générales d'utilisation.
           </div>
         </label>
       </div>
@@ -764,6 +706,7 @@ export default function Seller() {
     try {
       const response = await registerPartnerStep4({
         contractAccepted: true,
+        contractVersion: CONTRACT_VERSION,
         idDocumentUrl: formData.idDocument?.path || null,
         nineaDocumentUrl: formData.nineaDocument?.path || null,
         dfeNumber: `${formData.dfeNumber || ""}`.trim(),

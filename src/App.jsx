@@ -23,6 +23,8 @@ const BackofficeOrders = lazy(() => import('./pages/backofficeSeller/Orders'))
 const BackofficeInvoices = lazy(() => import('./pages/backofficeSeller/Invoices'))
 const BackofficeCategories = lazy(() => import('./pages/backofficeSeller/Categories'))
 const BackofficeSettings = lazy(() => import('./pages/backofficeSeller/Settings'))
+const BackofficeContract = lazy(() => import('./pages/backofficeSeller/Contract'))
+const PartnerContractPage = lazy(() => import('./pages/PartnerContract'))
 const Wishlist = lazy(() => import('./pages/Wishlist.jsx'))
 const Profile = lazy(() => import('./pages/Profile.jsx'))
 const PaymentSuccess = lazy(() => import('./pages/PaymentSuccess.jsx'))
@@ -79,6 +81,7 @@ function App() {
             <Route path="orders" element={<BackofficeOrders />} />
             <Route path="invoices" element={<BackofficeInvoices />} />
             <Route path="settings" element={<BackofficeSettings />} />
+            <Route path="contract" element={<BackofficeContract />} />
           </Route>
           
           <Route path="/" element={<Layout />}>
@@ -106,6 +109,7 @@ function App() {
             <Route path="terms" element={<Terms />} />
             <Route path="cgu" element={<Cgu />} />
             <Route path="privacy" element={<Privacy />} />
+            <Route path="contrat-partenaire" element={<PartnerContractPage />} />
             <Route path="tracking" element={<OrderTracking />} />
             <Route path="returns" element={<Returns />} />
             <Route path="delivery" element={<Delivery />} />

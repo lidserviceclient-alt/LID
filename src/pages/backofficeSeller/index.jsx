@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { LayoutDashboard, Package, ShoppingBag, Settings, LogOut, Menu, X, Layers, Home, Image, Receipt } from 'lucide-react';
+import { LayoutDashboard, Package, ShoppingBag, Settings, LogOut, Menu, X, Layers, Home, Image, Receipt, ScrollText, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -8,12 +8,14 @@ import { getMyPartnerSettingsCollection } from '@/services/partnerBackofficeSett
 import { listMyProducts } from '@/services/partnerBackofficeProductService';
 import { listMyOrders } from '@/services/partnerBackofficeOrderService';
 import { getMyCategoriesCollection } from '@/services/partnerBackofficeCategoryService';
+import { useContractStatus } from '@/components/partner/useContractStatus';
 import { PartnerBackofficeBootstrapProvider } from '@/features/partnerBackoffice/PartnerBackofficeBootstrapContext';
 
 export default function SellerBackoffice() {
   const [pageTitle, setPageTitle] = useState("Tableau de bord");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const location = useLocation();
+  const contractStatus = useContractStatus();
   const routeKey = useMemo(() => {
     const parts = `${location.pathname || ''}`.split('/').filter(Boolean);
     const selOffIndex = parts.indexOf('sel-off');
@@ -28,6 +30,7 @@ export default function SellerBackoffice() {
     { id: 'orders', label: 'Commandes', icon: ShoppingBag, path: 'orders' },
     { id: 'invoices', label: 'Factures', icon: Receipt, path: 'invoices' },
     { id: 'settings', label: 'Paramètres', icon: Settings, path: 'settings' },
+    { id: 'contract', label: 'Contrat', icon: ScrollText, path: 'contract' },
   ]), []);
 
   useEffect(() => {
@@ -224,6 +227,12 @@ partenaire </span>
           <div className="hidden lg:block mb-6">
             <h1 className="text-2xl font-bold tracking-tight">{pageTitle}</h1>
           </div>
+          {contractStatus.isOutdated && routeKey !== 'contract' && (
+            <NavLink to="contract" className="mb-6 flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <AlertTriangle size={18} className="shrink-0" />
+              <span>Une nouvelle version du contrat de partenariat est en vigueur. <strong>Relire et accepter le contrat</strong></span>
+            </NavLink>
+          )}
           <Outlet />
         </div>
       </main>
