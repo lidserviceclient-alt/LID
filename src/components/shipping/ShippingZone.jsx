@@ -76,3 +76,98 @@ export function ShippingBreakdown({ quote, compact = false }) {
     </div>
   );
 }
+
+const STATUS_STYLE = {
+  ok: 'border-green-200 bg-green-50 text-green-800 dark:border-green-900/40 dark:bg-green-900/10 dark:text-green-300',
+  info: 'border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-900/40 dark:bg-sky-900/10 dark:text-sky-300',
+  warn: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/10 dark:text-amber-300',
+  neutral: 'border-neutral-200 bg-neutral-50 text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800/40 dark:text-neutral-300'
+};
+
+/**
+ * Resultat de la verification du quartier (docs/guide/24) sous le selecteur : « Adresse vérifiée dans X », doute avec
+ * suggestions cliquables, ou repli manuel clair quand la verification est indisponible. Rien en mode OFF.
+ */
+export function ZoneVerification({ determination, value, onPick, quote, groups = [] }) {
+  const { result, loading, failed } = determination || {};
+  if (loading) {
+    return (
+      <p role="status" aria-live="polite" className="mt-2 flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+        <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-orange-400 border-t-transparent" aria-hidden="true" />
+        Vérification de l'adresse…
+      </p>
+    );
+  }
+  if (failed) {
+    return (
+      <p role="status" data-testid="zone-check" data-status="UNAVAILABLE" className={`mt-2 rounded-lg border px-3 py-2 text-xs ${STATUS_STYLE.neutral}`}>
+        Vérification automatique indisponible : choisissez votre quartier dans la liste.
+      </p>
+    );
+  }
+  // Decision du serveur sur le devis : tarif recalcule sur le quartier de l'adresse, ou commande bloquee
+  if (quote?.shippingZoneApplied === 'RECALCULATED' || quote?.shippingZoneBlocked) {
+    const blocked = Boolean(quote.shippingZoneBlocked);
+    const target = quote.shippingZoneDeterminedCode;
+    return (
+      <div role="status" aria-live="polite" data-testid="zone-check" data-status={blocked ? 'BLOCKED' : 'RECALCULATED'}
+        className={`mt-2 space-y-2 rounded-lg border px-3 py-2 text-xs ${blocked ? STATUS_STYLE.warn : STATUS_STYLE.info}`}>
+        <p className="font-medium">{quote.shippingZoneCheckMessage}</p>
+        {target && target !== value && groups.some((g) => g.options.some((o) => o.value === target)) ? (
+          <button type="button" onClick={() => onPick?.(target)}
+            className="min-h-[44px] w-full rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700 sm:w-auto">
+            Choisir {quote.shippingZoneDeterminedName || target}
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+  if (!result || !result.enabled) return null;
+
+  const known = new Set(groups.flatMap((g) => g.options.map((o) => o.value)));
+  const checkedIsCurrent = !value || result.checkedZoneCode === value;
+  // Le resultat porte sur le quartier verifie a l'appel ; si le client vient de changer de quartier, le devis serveur fait foi
+  const determined = result.determined;
+  const quoteStatus = quote?.shippingZoneCheckStatus && quote.shippingZoneCheckStatus !== 'NOT_CHECKED' ? quote.shippingZoneCheckStatus : null;
+  const status = checkedIsCurrent ? result.status : quoteStatus || 'UNVERIFIED';
+  const message = checkedIsCurrent ? result.message
+    : (quoteStatus && quote?.shippingZoneCheckMessage) || (determined
+      ? `D'après l'adresse, votre quartier semble être ${determined.name}. Vérifiez votre choix.`
+      : 'Quartier choisi manuellement.');
+  const tone = status === 'VERIFIED' ? 'ok' : status === 'SAME_ZONE' ? 'info' : status === 'MISMATCH' ? 'warn' : 'neutral';
+  const suggestions = (result.candidates || [])
+    .filter((c) => c.code !== value && known.has(c.code))
+    .slice(0, 3);
+  const showSuggestions = suggestions.length > 0 && (status !== 'VERIFIED' || result.ambiguous);
+
+  return (
+    <div role="status" aria-live="polite" data-testid="zone-check" data-status={status}
+      className={`mt-2 space-y-2 rounded-lg border px-3 py-2 text-xs ${STATUS_STYLE[tone]}`}>
+      <p className="font-medium">
+        {status === 'VERIFIED' ? '✓ ' : status === 'MISMATCH' ? '⚠ ' : ''}{message}
+      </p>
+      {status === 'MISMATCH' && determined && known.has(determined.code) && determined.code !== value ? (
+        <button type="button" onClick={() => onPick?.(determined.code)}
+          className="min-h-[44px] w-full rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500/40 sm:w-auto">
+          Choisir {determined.name}{determined.tariffZoneName ? ` (${determined.tariffZoneName})` : ''}
+        </button>
+      ) : null}
+      {showSuggestions ? (
+        <div>
+          <p className="mb-1">{status === 'VERIFIED' ? 'Quartiers proches :' : 'Votre quartier est peut-être :'}</p>
+          <div className="flex flex-wrap gap-2">
+            {suggestions.map((c) => (
+              <button key={c.code} type="button" onClick={() => onPick?.(c.code)}
+                className="min-h-[44px] rounded-full border border-neutral-300 bg-white/70 dark:border-neutral-600 px-3 py-1.5 text-xs font-semibold hover:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/40 dark:bg-neutral-900/40">
+                {c.name}{c.tariffZoneName ? ` · ${c.tariffZoneName}` : ''}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {!result.mapsAvailable && status !== 'VERIFIED' ? (
+        <p className="opacity-80">Astuce : « Ma position » permet de vérifier votre quartier plus sûrement.</p>
+      ) : null}
+    </div>
+  );
+}

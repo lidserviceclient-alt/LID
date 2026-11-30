@@ -15,8 +15,8 @@ import { isValidInternationalPhone, isValidMobileMoneyPhone } from '@/utils/phon
 import { findMatchingAddress, formatAddressSummary, normalizeCustomerAddress, normalizeCustomerAddresses, pickPreferredAddress, splitFullName, toCustomerAddressPayload } from '@/utils/customerAddress';
 import { locateCurrentAddress } from '@/utils/geolocation';
 import { friendlyErrorMessage } from '@/utils/errorMessages';
-import { guessZoneCode, readStoredZone, storeZone, useShippingZones } from '@/services/shippingZoneService';
-import { ShippingBreakdown, ShippingZoneSelect } from '@/components/shipping/ShippingZone';
+import { guessZoneCode, preselectableZone, readStoredZone, storeZone, useShippingZones, useZoneDetermination } from '@/services/shippingZoneService';
+import { ShippingBreakdown, ShippingZoneSelect, ZoneVerification } from '@/components/shipping/ShippingZone';
 
 const formatMoney = (value) => {
   const num = Number(value);
@@ -78,6 +78,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
   const customerSession = useCustomerSession();
   const [isResolvingCurrentAddress, setIsResolvingCurrentAddress] = useState(false);
   const [shippingCoordinates, setShippingCoordinates] = useState(null);
+  const isLoggedInUser = Boolean(getCurrentUserPayload()?.sub);
   // Grille par zone : commune de livraison obligatoire (Abidjan) ; hors Abidjan = livraison estimee
   const { groups: zoneGroups } = useShippingZones();
   const [shippingZoneCode, setShippingZoneCodeState] = useState(() => readStoredZone());
@@ -97,6 +98,18 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
 
   // Devis serveur selon l'adresse (livraison par distance) : les frais et le total affiches viennent du serveur
   const [liveQuote, setLiveQuote] = useState(null);
+  // Adresse telle qu'envoyee au devis et a la commande : meme texte partout, donc un seul geocodage serveur (cache)
+  const fullShippingAddress = `${formData.address || ''}`.trim()
+    ? [formData.address, line2, [formData.city, formData.zip].map((v) => `${v || ''}`.trim()).filter(Boolean).join(' ')]
+      .map((v) => `${v || ''}`.trim()).filter(Boolean).join(', ')
+    : '';
+  // Quartier determine par l'application d'apres l'adresse (et la position GPS si partagee) : presélection + verification
+  const zoneDetermination = useZoneDetermination({
+    address: fullShippingAddress,
+    latitude: shippingCoordinates?.latitude ?? null,
+    longitude: shippingCoordinates?.longitude ?? null,
+    enabled: isOpen && isLoggedInUser
+  });
   const liveShipping = liveQuote && Number.isFinite(Number(liveQuote.shippingCost)) ? Number(liveQuote.shippingCost) : null;
   const normalizedShippingCost = liveShipping !== null ? liveShipping : (Number.isFinite(Number(shippingCost)) ? Number(shippingCost) : 0);
   const normalizedDiscountAmount = Number.isFinite(Number(discountAmount)) ? Number(discountAmount) : 0;
@@ -186,7 +199,8 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
           postalCode,
           phoneNumber: phone || selectedAddress.phoneNumber,
           latitude: coordinates.latitude,
-          longitude: coordinates.longitude
+          longitude: coordinates.longitude,
+          zoneCode: shippingZoneCode
         }));
         if (updated) reflectSavedAddress(updated);
       } else {
@@ -200,6 +214,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
           phoneNumber: phone,
           latitude: coordinates.latitude,
           longitude: coordinates.longitude,
+          zoneCode: shippingZoneCode,
           isDefault: savedAddresses.length === 0
         }));
         if (created) reflectSavedAddress(created);
@@ -251,6 +266,14 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     setShippingCoordinates(
       Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null
     );
+    // Quartier memorise avec l'adresse : repris tel quel (choix du client), la verification s'affiche dessous
+    if (address?.zoneCode && zoneGroups.some((g) => g.options.some((o) => o.value === address.zoneCode))) {
+      zoneTouchedRef.current = true;
+      setShippingZoneCodeState(address.zoneCode);
+      storeZone(address.zoneCode);
+    } else {
+      zoneTouchedRef.current = false; // adresse sans quartier memorise : l'application le determine
+    }
   };
 
   const selectSavedAddress = (addressId) => {
@@ -261,15 +284,27 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
       line2EditedRef.current = false;
       setLine2('');
       setShippingCoordinates(null);
+      zoneTouchedRef.current = false; // nouvelle adresse : le quartier sera determine d'apres elle
       return;
     }
     const address = savedAddresses.find((addr) => addr.id === addressId);
     if (address) applySavedAddress(address, accountPhone);
   };
 
-  // Pre-selection de la commune d'apres l'adresse saisie (le client peut la changer ; jamais ecrasee apres un choix)
+  // Pre-selection du quartier : celui determine par l'application (serveur) ; a defaut (mode OFF, verification
+  // indisponible), reconnaissance locale du nom dans l'adresse. Jamais ecrase apres un choix du client.
   useEffect(() => {
     if (!isOpen || zoneTouchedRef.current || zoneGroups.length === 0) return;
+    const determined = zoneDetermination.result;
+    if (determined?.enabled) {
+      const code = preselectableZone(determined, zoneGroups);
+      if (code && code !== shippingZoneCode) {
+        setShippingZoneCodeState(code);
+        storeZone(code);
+      }
+      return;
+    }
+    if (zoneDetermination.loading) return;
     const known = zoneGroups.some((g) => g.options.some((o) => o.value === shippingZoneCode));
     if (known) return;
     const guessed = guessZoneCode(zoneGroups, formData.city, formData.address, line2);
@@ -280,7 +315,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
       setShippingZoneCodeState('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, zoneGroups, formData.city, formData.address, line2]);
+  }, [isOpen, zoneGroups, formData.city, formData.address, line2, zoneDetermination.result, zoneDetermination.loading]);
 
   // Recalcule les frais de livraison quand la commune, l'adresse (ou ses coordonnees) change
   useEffect(() => {
@@ -299,7 +334,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
         if (!payload?.sub || items.length === 0) return;
         const res = await quoteCheckout(payload.sub, {
           currency: 'XOF',
-          shippingAddress: `${address}, ${formData.city || ''}`.trim(),
+          shippingAddress: fullShippingAddress || `${address}, ${formData.city || ''}`.trim(),
           shippingLatitude: shippingCoordinates?.latitude ?? null,
           shippingLongitude: shippingCoordinates?.longitude ?? null,
           shippingZoneCode: shippingZoneCode || undefined,
@@ -314,7 +349,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     }, 600);
     return () => { cancelled = true; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, formData.address, formData.city, shippingCoordinates, shippingZoneCode, shippingMethodCode, promoCode]);
+  }, [isOpen, formData.address, formData.city, formData.zip, line2, shippingCoordinates, shippingZoneCode, shippingMethodCode, promoCode]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -421,7 +456,11 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
       return;
     }
     if (!shippingZoneCode) {
-      toast.error("Choisissez votre commune de livraison.");
+      toast.error("Choisissez votre quartier de livraison.");
+      return;
+    }
+    if (liveQuote?.shippingZoneBlocked) {
+      toast.error(liveQuote.shippingZoneCheckMessage || "Le quartier choisi ne correspond pas à votre adresse : corrigez-le pour continuer.");
       return;
     }
     if (liveQuote && liveQuote.shippingAvailable === false) {
@@ -472,7 +511,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
         currency: 'XOF',
         email: formData.email,
         phone: checkoutPhone,
-        shippingAddress: `${formData.address}, ${line2.trim() ? `${line2.trim()}, ` : ''}${formData.city} ${formData.zip}`,
+        shippingAddress: fullShippingAddress,
         // Pays de livraison (absent = Côte d'Ivoire) : détermine la fenêtre de retour (7 jours, 2 à 3 semaines à l'international)
         shippingCountry: `${selectedAddress?.country || accountCustomer?.country || ''}`.trim() || undefined,
         shippingLatitude: shippingCoordinates?.latitude ?? null,
@@ -757,7 +796,8 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                         </div>
                         <div className="relative">
                           <MapPin size={15} className="absolute left-3.5 top-3.5 text-neutral-400 pointer-events-none" />
-                          <input required name="address" value={formData.address} onChange={handleInputChange} placeholder="Rue, numéro…" className={cn(inputCls, "pl-9")} />
+                          <input required name="address" value={formData.address} onChange={handleInputChange} onBlur={zoneDetermination.verifyNow}
+                            autoComplete="address-line1" placeholder="Quartier, rue, repère… (ex. Riviera 3, rue des Jardins)" className={cn(inputCls, "pl-9")} />
                         </div>
                         <div className="mt-3">
                           <label htmlFor="checkout-address-line2" className={labelCls}>Complément d'adresse (bâtiment, étage, repère…)</label>
@@ -772,12 +812,14 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                       </div>
 
                       <div>
-                        <label htmlFor="checkout-shipping-zone" className={labelCls}>Commune de livraison</label>
+                        <label htmlFor="checkout-shipping-zone" className={labelCls}>Quartier / commune de livraison</label>
                         <ShippingZoneSelect id="checkout-shipping-zone" groups={zoneGroups} value={shippingZoneCode}
                           onChange={setShippingZoneCode} required className={inputCls} />
                         <p className="mt-1.5 text-xs text-neutral-400">
-                          Abidjan : tarif de la zone de votre commune, par colis. Hors Abidjan : livraison estimée selon la distance.
+                          Nous déterminons votre quartier d'après l'adresse ; corrigez-le si besoin. Abidjan : tarif de la zone, par colis. Hors Abidjan : livraison estimée.
                         </p>
+                        <ZoneVerification determination={zoneDetermination} value={shippingZoneCode} onPick={setShippingZoneCode}
+                          quote={liveQuote} groups={zoneGroups} />
                         {liveQuote ? <div className="mt-2"><ShippingBreakdown quote={liveQuote} compact /></div> : null}
                       </div>
 

@@ -30,6 +30,8 @@ import {
 } from '@/services/customerService.js';
 import { hasCoordinates, normalizeCustomerAddress, normalizeCustomerAddresses, toCustomerAddressPayload } from '@/utils/customerAddress';
 import { locateCurrentAddress } from '@/utils/geolocation';
+import { preselectableZone, useShippingZones, useZoneDetermination } from '@/services/shippingZoneService';
+import { ShippingZoneSelect, ZoneVerification } from '@/components/shipping/ShippingZone';
 import { useWishlist } from '@/features/wishlist/WishlistContext';
 import { useCustomerSession } from '@/features/customerSession/CustomerSessionContext.jsx';
 import { useAppConfig } from '@/features/appConfig/useAppConfig';
@@ -99,7 +101,14 @@ const SidebarItem = ({ icon: Icon, label, active, onClick, danger }) => (
   </button>
 );
 
-const AddressCard = ({ address, onDelete, onSetDefault, onEdit }) => {
+const ZONE_STATUS_LABEL = {
+  VERIFIED: { text: 'Quartier vérifié', cls: 'text-[#6aa200]' },
+  SAME_ZONE: { text: 'Quartier proche (même tarif)', cls: 'text-sky-700' },
+  MISMATCH: { text: 'Quartier à vérifier', cls: 'text-amber-700' }
+};
+
+const AddressCard = ({ address, onDelete, onSetDefault, onEdit, zoneName }) => {
+  const zoneStatus = ZONE_STATUS_LABEL[address?.zoneCheckStatus] || null;
   const isDefault = Boolean(address?.isDefault);
   return (
     <div className={cn(
@@ -128,6 +137,12 @@ const AddressCard = ({ address, onDelete, onSetDefault, onEdit }) => {
         {hasCoordinates(address) && (
           <p className="text-xs text-[#6aa200] flex items-center gap-1"><LocateFixed size={11} /> Position GPS enregistrée</p>
         )}
+        {zoneName ? (
+          <p className="text-xs text-neutral-500">
+            Quartier de livraison : <span className="font-semibold text-neutral-800">{zoneName}</span>
+            {zoneStatus ? <span className={cn('ml-1 font-semibold', zoneStatus.cls)}>· {zoneStatus.text}</span> : null}
+          </p>
+        ) : null}
       </div>
       <div className="mt-4 flex items-center gap-3">
         {!isDefault && (
@@ -224,6 +239,7 @@ const EMPTY_ADDRESS_FORM = {
   phoneNumber: '',
   latitude: null,
   longitude: null,
+  zoneCode: '',
   isDefault: false
 };
 
@@ -232,8 +248,29 @@ const AddressSection = ({ addresses, loading, onCreate, onUpdate, onDelete, onSe
   const [editingId, setEditingId] = useState(null);
   const [isLocating, setIsLocating] = useState(false);
   const [form, setForm] = useState(EMPTY_ADDRESS_FORM);
+  // Quartier de livraison memorise par adresse : determine d'apres l'adresse, modifiable par le client
+  const { groups: zoneGroups } = useShippingZones();
+  const zoneNames = useMemo(() => new Map(zoneGroups.flatMap((g) => g.options.map((o) => [o.value, o.label]))), [zoneGroups]);
+  const [zoneTouched, setZoneTouched] = useState(false);
+  const zoneDetermination = useZoneDetermination({
+    // meme texte que celui verifie par le serveur a l'enregistrement (rue, complement, ville)
+    address: [form.line1, form.line2, form.city].map((v) => `${v || ''}`.trim()).filter(Boolean).join(', '),
+    latitude: form.latitude,
+    longitude: form.longitude,
+    enabled: showForm
+  });
+  useEffect(() => {
+    if (!showForm || zoneTouched) return;
+    const code = preselectableZone(zoneDetermination.result, zoneGroups);
+    if (code) setForm((prev) => (prev.zoneCode === code ? prev : { ...prev, zoneCode: code }));
+  }, [showForm, zoneTouched, zoneDetermination.result, zoneGroups]);
+  const pickZone = (code) => {
+    setZoneTouched(true);
+    setForm((prev) => ({ ...prev, zoneCode: code }));
+  };
 
   const closeForm = () => {
+    setZoneTouched(false);
     setForm(EMPTY_ADDRESS_FORM);
     setEditingId(null);
     setShowForm(false);
@@ -244,13 +281,16 @@ const AddressSection = ({ addresses, loading, onCreate, onUpdate, onDelete, onSe
       closeForm();
       return;
     }
+    setZoneTouched(false);
     setForm(EMPTY_ADDRESS_FORM);
     setEditingId(null);
     setShowForm(true);
   };
 
   const openEditForm = (address) => {
-    setForm({ ...EMPTY_ADDRESS_FORM, ...address });
+    // quartier deja memorise : considere comme choisi (pas ecrase par la determination, verifie dessous)
+    setZoneTouched(Boolean(address?.zoneCode));
+    setForm({ ...EMPTY_ADDRESS_FORM, ...address, zoneCode: address?.zoneCode || '' });
     setEditingId(address.id);
     setShowForm(true);
   };
@@ -340,10 +380,16 @@ const AddressSection = ({ addresses, loading, onCreate, onUpdate, onDelete, onSe
                 {isLocating ? 'Localisation…' : 'Utiliser ma position'}
               </button>
             </div>
-            <input required name="line1" value={form.line1} onChange={handleChange} placeholder="Rue, numéro, quartier…" maxLength={255} className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none" />
+            <input required name="line1" value={form.line1} onChange={handleChange} onBlur={zoneDetermination.verifyNow} placeholder="Quartier, rue, repère… (ex. Riviera 3, rue des Jardins)" maxLength={255} className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none" />
             {hasCoordinates(form) && (
               <p className="text-xs text-[#6aa200] flex items-center gap-1"><MapPin size={11} /> Position GPS capturée</p>
             )}
+          </div>
+          <div className="space-y-1 md:col-span-2">
+            <label htmlFor="profile-address-zone" className="text-xs font-bold text-neutral-500 uppercase">Quartier / commune de livraison</label>
+            <ShippingZoneSelect id="profile-address-zone" groups={zoneGroups} value={form.zoneCode} onChange={pickZone}
+              className="w-full min-h-[44px] bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none" />
+            <ZoneVerification determination={zoneDetermination} value={form.zoneCode} onPick={pickZone} groups={zoneGroups} />
           </div>
           <div className="space-y-1">
             <label className="text-xs font-bold text-neutral-500 uppercase">Ville</label>
@@ -387,6 +433,7 @@ const AddressSection = ({ addresses, loading, onCreate, onUpdate, onDelete, onSe
             <AddressCard 
               key={addr.id} 
               address={addr} 
+              zoneName={addr.zoneCode ? zoneNames.get(addr.zoneCode) || addr.zoneCode : null}
               onEdit={() => openEditForm(addr)}
               onDelete={() => onDelete(addr.id)} 
               onSetDefault={() => onSetDefault(addr.id)}

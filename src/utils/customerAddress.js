@@ -1,5 +1,6 @@
 // Adresses client : contrat de l'API (CustomerAddressDto) =
-// { id, label, line1, line2, city, country, postalCode, phoneNumber, latitude, longitude, isDefault }.
+// { id, label, line1, line2, city, country, postalCode, phoneNumber, latitude, longitude, zoneCode, zoneCheckStatus, isDefault }.
+// zoneCode : quartier memorise pour l'adresse ; zoneCheckStatus : verification calculee par le serveur (lecture seule).
 
 const firstText = (...values) => {
   for (const value of values) {
@@ -31,6 +32,8 @@ export const normalizeCustomerAddress = (raw) => {
     phoneNumber: firstText(address.phoneNumber, address.phone),
     latitude: toCoordinate(address.latitude),
     longitude: toCoordinate(address.longitude),
+    zoneCode: firstText(address.zoneCode) || null,
+    zoneCheckStatus: firstText(address.zoneCheckStatus) || null,
     isDefault: Boolean(address.isDefault ?? address.default)
   };
 };
@@ -57,6 +60,7 @@ export const toCustomerAddressPayload = (form) => {
     phoneNumber: text(form?.phoneNumber),
     latitude: hasCoordinates ? latitude : null,
     longitude: hasCoordinates ? longitude : null,
+    zoneCode: text(form?.zoneCode),
     isDefault: Boolean(form?.isDefault)
   };
 };
