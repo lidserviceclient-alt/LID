@@ -164,6 +164,8 @@ export function CartProvider({ children }) {
   const syncTimerRef = useRef(null);
   const pendingSyncRef = useRef(null);
   const hydratingRef = useRef(false);
+  // Vrai tant que le panier serveur d'un client connecté n'est pas arrivé : évite d'afficher « panier vide » à tort.
+  const [isCartHydrating, setIsCartHydrating] = useState(() => Boolean(readCustomerId()));
 
   const [isCartOpen, setIsCartOpen] = useState(false);
 
@@ -234,9 +236,11 @@ export function CartProvider({ children }) {
   useEffect(() => {
     if (!customerId) {
       setCartItems(localCartSnapshot());
+      setIsCartHydrating(false);
       return;
     }
     if (hydratingRef.current) return;
+    setIsCartHydrating(true);
     hydratingRef.current = true;
     (async () => {
       try {
@@ -258,6 +262,7 @@ export function CartProvider({ children }) {
         // 401/429/réseau : on garde l'état local, la synchro sera retentée à la prochaine mutation.
       } finally {
         hydratingRef.current = false;
+        setIsCartHydrating(false);
       }
     })();
   }, [customerId]);
@@ -399,6 +404,7 @@ export function CartProvider({ children }) {
         consumePurchasedItems,
         cartTotal,
         cartCount,
+        isCartHydrating,
         isCartOpen,
         setIsCartOpen,
       }}

@@ -44,7 +44,7 @@ const formatShippingLeadTime = (method) => {
 };
 
 export default function Cart() {
-  const { cartItems, addToCart, removeFromCart, updateQuantity, cartTotal, clearCart } = useCart();
+  const { cartItems, addToCart, removeFromCart, updateQuantity, cartTotal, clearCart, isCartHydrating } = useCart();
   const { data: appConfig } = useAppConfig();
   const [promoCode, setPromoCode] = useState("");
   const [appliedPromo, setAppliedPromo] = useState(null);
@@ -365,6 +365,15 @@ export default function Cart() {
     hidden: { opacity: 0, x: -20 },
     visible: { opacity: 1, x: 0 }
   };
+
+  if (cartItems.length === 0 && isCartHydrating) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center bg-white dark:bg-neutral-950" role="status" aria-live="polite" data-testid="cart-loading">
+        <span className="sr-only">Chargement du panier…</span>
+        <div className="w-8 h-8 border-2 border-neutral-300 border-t-orange-600 rounded-full animate-spin" />
+      </div>
+    );
+  }
 
   if (cartItems.length === 0) {
     return (
