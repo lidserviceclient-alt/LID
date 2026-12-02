@@ -391,9 +391,11 @@ export default function OrderDetail() {
         return {
           title: "Relancer le remboursement automatique",
           description: `Remboursement de ${formatCurrency(modal.refund.amount)} par ${pay?.operator || "mobile money"} : le décaissement va être renvoyé à l'opérateur.`,
-          notice: modal.refund.lastError
-            ? `Dernier échec : ${modal.refund.lastError}. Si le statut est « À traiter manuellement » après une erreur de communication, vérifiez d'abord chez l'opérateur avec la référence REFUND-${modal.refund.id} : la même référence est réutilisée, elle ne peut être décaissée qu'une fois.`
-            : `La référence REFUND-${modal.refund.id} est réutilisée chez l'opérateur : le client ne peut pas être remboursé deux fois.`,
+          notice: (() => {
+            const ref = modal.refund.disbursementReference || `REFUND-${modal.refund.id}`;
+            const reuse = `Référence de décaissement : ${ref}. Après une erreur de communication (statut « À traiter manuellement »), vérifiez d'abord chez l'opérateur : la même référence est réutilisée, elle ne peut être décaissée qu'une fois. Après un refus explicite « référence déjà utilisée » d'un autre décaissement, une nouvelle référence est générée automatiquement.`;
+            return modal.refund.lastError ? `Dernier échec : ${modal.refund.lastError}. ${reuse}` : reuse;
+          })(),
           confirmLabel: "Relancer le remboursement",
           onConfirm: async () => {
             const res = await backofficeApi.retryRefund(modal.refund.id);
