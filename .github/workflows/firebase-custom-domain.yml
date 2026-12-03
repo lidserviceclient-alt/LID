@@ -1,0 +1,64 @@
+name: Firebase Hosting, domaine personnalisé
+
+# Déclare un domaine personnalisé sur un site Firebase Hosting et affiche les enregistrements DNS à créer.
+# Ne déploie rien : ni code ni configuration du site, seulement l'association du domaine.
+on:
+  workflow_dispatch:
+    inputs:
+      site:
+        description: "Site Firebase Hosting (staging = lid-shop-staging)"
+        required: true
+        default: "lid-shop-staging"
+      domain:
+        description: "Domaine à associer (ex. shop-staging.jean-emmanuel-diap.com)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  custom-domain:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_ID: lid-shop
+      SITE: ${{ inputs.site }}
+      DOMAIN: ${{ inputs.domain }}
+    steps:
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LID_SHOP }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/cloud-platform
+
+      - name: Déclarer le domaine (sans effet s'il existe déjà)
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          base="https://firebasehosting.googleapis.com/v1beta1/projects/${PROJECT_ID}/sites/${SITE}/customDomains"
+          code=$(curl -sS -o create.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
+            -d '{}' "${base}?customDomainId=${DOMAIN}")
+          echo "Création : HTTP ${code}"
+          # 200 = créé, 409 = déjà présent ; sinon on affiche l'erreur
+          if [ "${code}" != "200" ] && [ "${code}" != "409" ]; then
+            cat create.json
+            exit 1
+          fi
+
+      - name: Afficher l'état et les enregistrements DNS requis
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          curl -sS -H "Authorization: Bearer ${TOKEN}" \
+            "https://firebasehosting.googleapis.com/v1beta1/projects/${PROJECT_ID}/sites/${SITE}/customDomains/${DOMAIN}" \
+            | tee state.json
+          echo
+          python3 - <<'PY'
+          import json
+          d = json.load(open("state.json"))
+          print("hostState :", d.get("hostState"), "| ownershipState :", d.get("ownershipState"))
+          print("certificat :", (d.get("cert") or {}).get("state"))
+          for key in ("requiredDnsUpdates", "issues"):
+              print(key, ":", json.dumps(d.get(key), indent=2, ensure_ascii=False))
+          PY
