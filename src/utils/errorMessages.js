@@ -55,8 +55,6 @@ function notFoundMessage(rawMessage) {
   return "Nous n'avons pas retrouvé l'élément demandé. Il a peut-être été supprimé ou n'est plus disponible.";
 }
 
-const PAYMENT_UNAVAILABLE_KEYS = new Set(['PAYMENT_METHOD_UNAVAILABLE', 'PAYMENT_PROVIDER_UNAVAILABLE']);
-
 /**
  * Convertit n'importe quelle erreur (axios, Error, string) en message français affichable.
  * @param {*} err erreur capturée
@@ -74,9 +72,6 @@ export function friendlyErrorMessage(err, fallback = 'Une erreur est survenue. V
 
   if (/resource\s+\S+\s+not\s+found/i.test(rawMessage)) return notFoundMessage(rawMessage);
   if (status === 429) return 'Trop de requêtes en peu de temps. Patientez un instant puis réessayez.';
-  // Moyen de paiement refusé en amont (502) : le message serveur est clair pour l'utilisateur, qui peut en choisir un autre
-  const errorKey = data?.errorKey || data?.errorCode || '';
-  if (status === 502 && PAYMENT_UNAVAILABLE_KEYS.has(`${errorKey}`) && serverMessage) return `${serverMessage}`.trim();
   if (status >= 500) return 'Un problème est survenu de notre côté, réessayez dans un instant.';
   if (status === 401) return 'Votre session a expiré. Veuillez vous reconnecter.';
   if (status === 403) return "Vous n'avez pas l'autorisation d'effectuer cette action.";
