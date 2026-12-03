@@ -24,16 +24,24 @@ jobs:
       SITE: ${{ inputs.site }}
       DOMAIN: ${{ inputs.domain }}
     steps:
+      # Clé du compte de service utilisée directement (sans l'API IAM Credentials, désactivée sur le projet)
       - id: auth
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_LID_SHOP }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/cloud-platform
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - id: token
+        name: Jeton d'accès
+        run: |
+          t=$(gcloud auth print-access-token)
+          echo "::add-mask::${t}"
+          echo "access_token=${t}" >> "$GITHUB_OUTPUT"
 
       - name: Déclarer le domaine (sans effet s'il existe déjà)
         env:
-          TOKEN: ${{ steps.auth.outputs.access_token }}
+          TOKEN: ${{ steps.token.outputs.access_token }}
         run: |
           base="https://firebasehosting.googleapis.com/v1beta1/projects/${PROJECT_ID}/sites/${SITE}/customDomains"
           code=$(curl -sS -o create.json -w '%{http_code}' -X POST \
@@ -48,7 +56,7 @@ jobs:
 
       - name: Afficher l'état et les enregistrements DNS requis
         env:
-          TOKEN: ${{ steps.auth.outputs.access_token }}
+          TOKEN: ${{ steps.token.outputs.access_token }}
         run: |
           curl -sS -H "Authorization: Bearer ${TOKEN}" \
             "https://firebasehosting.googleapis.com/v1beta1/projects/${PROJECT_ID}/sites/${SITE}/customDomains/${DOMAIN}" \
