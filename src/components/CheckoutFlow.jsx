@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Check, CreditCard, Smartphone, User, MapPin, Phone, Mail, ArrowRight, ShieldCheck, Lock, ChevronLeft, Loader2, LocateFixed } from 'lucide-react';
+import { X, Check, CreditCard, Smartphone, User, MapPin, Phone, Mail, ArrowRight, ShieldCheck, Lock, ChevronLeft, Loader2, LocateFixed, Wallet } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { toast } from 'sonner';
 import { getCurrentUserPayload, getUserProfile, updateUserProfile, primeUserProfileCache } from '@/services/authService.js';
@@ -42,6 +42,8 @@ const roundAmount = (value) => {
 
 // Montant minimum accepte par l'API (verification cote client avant le paiement)
 const MINIMUM_ORDER_AMOUNT = 100;
+// Valeur d'opérateur envoyée au checkout pour chaque moyen de paiement
+const PAYMENT_OPERATORS = { card: 'CARD_CI', mobile: 'MOBILE_MONEY_CI', wave: 'WAVE_CI', paypal: 'PAYPAL' };
 
 export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartItems, onSuccess: _onSuccess, shippingCost = 0, discountAmount = 0, loyaltyDiscountAmount = 0, quotedTotal = null, promoCode = "", shippingMethodCode = "STANDARD", shippingMethodLabel = "Standard" }) {
   const [step, setStep] = useState(1); // 1: Info, 2: Payment, 3: Processing, 4: Success
@@ -56,7 +58,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     address: '',
     city: '',
     zip: '',
-    paymentMethod: 'card', // 'card' (page securisee du prestataire) | 'mobile' | 'wave'
+    paymentMethod: 'card', // 'card' (page securisee du prestataire) | 'mobile' | 'wave' | 'paypal'
     mobilePhone: ''
   });
 
@@ -476,13 +478,15 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     e.preventDefault();
     const payload = getCurrentUserPayload();
     if (!payload?.sub) return toast.error("Veuillez vous connecter");
-    const checkoutPhone = formData.paymentMethod !== 'card' ? formData.mobilePhone : formData.phone;
-    if (formData.paymentMethod !== 'card') {
+    // Mobile Money / Wave : numéro de paiement dédié ; carte et PayPal : téléphone de livraison (aucun numéro mobile money)
+    const needsMobilePhone = formData.paymentMethod === 'mobile' || formData.paymentMethod === 'wave';
+    const checkoutPhone = needsMobilePhone ? formData.mobilePhone : formData.phone;
+    if (needsMobilePhone) {
       setMobilePhoneTouched(true);
     } else {
       setPhoneTouched(true);
     }
-    const paymentPhoneIsValid = formData.paymentMethod !== 'card'
+    const paymentPhoneIsValid = needsMobilePhone
       ? isValidMobileMoneyPhone(checkoutPhone)
       : isValidInternationalPhone(checkoutPhone);
     if (!paymentPhoneIsValid) {
@@ -521,7 +525,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
         shippingMethodLabel,
         promoCode: `${promoCode || ''}`.trim() || undefined,
         items: checkoutItems,
-        paymentOperator: formData.paymentMethod === 'wave' ? 'WAVE_CI' : formData.paymentMethod === 'mobile' ? 'MOBILE_MONEY_CI' : 'CARD_CI'
+        paymentOperator: PAYMENT_OPERATORS[formData.paymentMethod] || 'CARD_CI'
       }, idempotencyKeyRef.current);
       idempotencyKeyRef.current = null;
       if (res?.paymentUrl && typeof window !== 'undefined') {
@@ -883,13 +887,14 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                     <motion.form key="s2" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} onSubmit={handlePayment} className="space-y-6 max-w-lg">
 
                       {/* Onglets */}
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" role="group" aria-label="Moyen de paiement">
                         {[
                           { key: 'card', icon: CreditCard, label: 'Carte bancaire' },
                           { key: 'mobile', icon: Smartphone, label: 'Mobile Money' },
                           { key: 'wave', icon: Smartphone, label: 'Wave' },
+                          { key: 'paypal', icon: Wallet, label: 'PayPal' },
                         ].map(({ key, icon: Icon, label }) => (
-                          <button key={key} type="button" onClick={() => setPaymentMethod(key)}
+                          <button key={key} type="button" onClick={() => setPaymentMethod(key)} aria-pressed={formData.paymentMethod === key}
                             className={cn("flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 font-semibold text-sm transition-all",
                               formData.paymentMethod === key
                                 ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-400"
@@ -900,7 +905,13 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                         ))}
                       </div>
 
-                      {formData.paymentMethod === 'card' ? (
+                      {formData.paymentMethod === 'paypal' ? (
+                        <div className="rounded-2xl border-2 border-dashed border-orange-200 dark:border-orange-900 bg-orange-50/50 dark:bg-orange-900/10 p-8 text-center space-y-3">
+                          <Wallet className="mx-auto text-orange-500" size={40} />
+                          <p className="font-semibold text-sm text-neutral-700 dark:text-neutral-300">Paiement sécurisé avec PayPal</p>
+                          <p className="text-xs text-neutral-400">Vous serez redirigé vers la page sécurisée de notre prestataire de paiement pour vous connecter à PayPal. Aucun numéro de téléphone Mobile Money n'est nécessaire.</p>
+                        </div>
+                      ) : formData.paymentMethod === 'card' ? (
                         <div className="rounded-2xl border-2 border-dashed border-orange-200 dark:border-orange-900 bg-orange-50/50 dark:bg-orange-900/10 p-8 text-center space-y-3">
                           <CreditCard className="mx-auto text-orange-500" size={40} />
                           <p className="font-semibold text-sm text-neutral-700 dark:text-neutral-300">Paiement sécurisé par carte bancaire</p>
