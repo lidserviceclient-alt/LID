@@ -92,17 +92,20 @@ const normalizeText = (value) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** Cle de comparaison d'une adresse : rue (line1) + complement (line2) + ville + code postal. */
-export const addressDedupKey = ({ line1, line2, city, postalCode }) =>
-  [line1, line2, city, postalCode].map(normalizeText).join('|');
+/**
+ * Cle de comparaison d'une adresse : rue (line1) + complement (line2) + ville.
+ * Le code postal n'est plus saisi au paiement : il est ignore, une adresse enregistree qui en a un reste reconnue.
+ */
+export const addressDedupKey = ({ line1, line2, city }) =>
+  [line1, line2, city].map(normalizeText).join('|');
 
 /** Cle d'une adresse enregistree. */
 export const savedAddressKey = (address) =>
-  addressDedupKey({ line1: address?.line1, line2: address?.line2, city: address?.city, postalCode: address?.postalCode });
+  addressDedupKey({ line1: address?.line1, line2: address?.line2, city: address?.city });
 
-export const findMatchingAddress = (addresses, { line1, line2, city, postalCode }) => {
+export const findMatchingAddress = (addresses, { line1, line2, city }) => {
   if (!normalizeText(line1)) return null;
-  const key = addressDedupKey({ line1, line2, city, postalCode });
+  const key = addressDedupKey({ line1, line2, city });
   return (Array.isArray(addresses) ? addresses : []).find((address) => savedAddressKey(address) === key) || null;
 };
 

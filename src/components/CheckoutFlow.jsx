@@ -55,7 +55,6 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     phone: '',
     address: '',
     city: '',
-    zip: '',
     paymentMethod: 'card', // 'card' (page securisee du prestataire) | 'mobile' | 'wave'
     mobilePhone: ''
   });
@@ -100,7 +99,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
   const [liveQuote, setLiveQuote] = useState(null);
   // Adresse telle qu'envoyee au devis et a la commande : meme texte partout, donc un seul geocodage serveur (cache)
   const fullShippingAddress = `${formData.address || ''}`.trim()
-    ? [formData.address, line2, [formData.city, formData.zip].map((v) => `${v || ''}`.trim()).filter(Boolean).join(' ')]
+    ? [formData.address, line2, formData.city]
       .map((v) => `${v || ''}`.trim()).filter(Boolean).join(', ')
     : '';
   // Quartier determine par l'application d'apres l'adresse (et la position GPS si partagee) : presélection + verification
@@ -147,7 +146,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
   // Enregistrement des informations (utilisateur connecte uniquement)
   const isLoggedIn = Boolean(getCurrentUserPayload()?.sub);
   const selectedAddress = savedAddresses.find((addr) => addr.id === selectedAddressId) || null;
-  const matchedAddress = findMatchingAddress(savedAddresses, { line1: formData.address, line2, city: formData.city, postalCode: formData.zip });
+  const matchedAddress = findMatchingAddress(savedAddresses, { line1: formData.address, line2, city: formData.city });
   const addressSituation = !formData.address.trim() ? 'none' : matchedAddress ? 'unchanged' : selectedAddress ? 'modified' : 'new';
   const shouldSaveInfo = isLoggedIn && (saveInfoChoice ?? addressSituation === 'new');
   const needsAccountPhone = isLoggedIn && !accountPhone && phoneIsValid && Boolean(accountCustomer);
@@ -181,7 +180,6 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     const street = formData.address.trim();
     const complement = line2.trim();
     const city = formData.city.trim();
-    const postalCode = formData.zip.trim();
     const phone = phoneIsValid ? formData.phone.trim() : '';
     const coordinates = shippingCoordinates || {};
     try {
@@ -196,7 +194,6 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
           line1: street,
           line2: complement,
           city,
-          postalCode,
           phoneNumber: phone || selectedAddress.phoneNumber,
           latitude: coordinates.latitude,
           longitude: coordinates.longitude,
@@ -209,7 +206,6 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
           line1: street,
           line2: complement,
           city,
-          postalCode,
           country: selectedAddress?.country || accountCustomer?.country || '',
           phoneNumber: phone,
           latitude: coordinates.latitude,
@@ -254,7 +250,6 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
       ...prev,
       address: address?.line1 || '',
       city: address?.city || '',
-      zip: address?.postalCode || '',
       phone: phoneEditedRef.current ? prev.phone : (address?.phoneNumber || fallbackPhone || prev.phone)
     }));
     if (!(onLoad && line2EditedRef.current)) {
@@ -280,7 +275,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     setSelectedAddressId(addressId);
     if (!addressId) {
       // Nouvelle adresse : on vide l'adresse, le telephone saisi ou repris du compte est conserve
-      setFormData((prev) => ({ ...prev, address: '', city: '', zip: '' }));
+      setFormData((prev) => ({ ...prev, address: '', city: '' }));
       line2EditedRef.current = false;
       setLine2('');
       setShippingCoordinates(null);
@@ -349,7 +344,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     }, 600);
     return () => { cancelled = true; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, formData.address, formData.city, formData.zip, line2, shippingCoordinates, shippingZoneCode, shippingMethodCode, promoCode]);
+  }, [isOpen, formData.address, formData.city, line2, shippingCoordinates, shippingZoneCode, shippingMethodCode, promoCode]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -408,8 +403,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
       setFormData(prev => ({
         ...prev,
         address: located.street,
-        city: located.city,
-        zip: located.postalCode
+        city: located.city
       }));
       // La position GPS du moment prime sur celle de l'adresse enregistree
       setShippingCoordinates({
@@ -427,7 +421,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
-    if (name === 'address' || name === 'city' || name === 'zip') {
+    if (name === 'address' || name === 'city') {
       setShippingCoordinates(null);
     }
   };
@@ -744,43 +738,6 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                         )}
                       </div>
 
-                      {(loadingAddresses || savedAddresses.length > 0) && (
-                        <div>
-                          <label className={labelCls}>Mes adresses</label>
-                          {loadingAddresses ? (
-                            <p className="text-xs text-neutral-400 flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" /> Chargement de vos adresses…</p>
-                          ) : (
-                            <div className="grid gap-2">
-                              {savedAddresses.map((addr) => (
-                                <button key={addr.id} type="button" onClick={() => selectSavedAddress(addr.id)}
-                                  className={cn("flex items-start gap-3 text-left py-3 px-4 rounded-xl border-2 text-sm transition-all",
-                                    selectedAddressId === addr.id
-                                      ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20"
-                                      : "border-neutral-200 dark:border-neutral-700 hover:border-neutral-300"
-                                  )}>
-                                  <MapPin size={16} className={cn("mt-0.5 shrink-0", selectedAddressId === addr.id ? "text-orange-500" : "text-neutral-400")} />
-                                  <span className="min-w-0">
-                                    <span className={cn("font-semibold", selectedAddressId === addr.id ? "text-orange-700 dark:text-orange-400" : "text-neutral-700 dark:text-neutral-300")}>
-                                      {addr.label || 'Adresse'}
-                                      {addr.isDefault && <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-orange-500">Par défaut</span>}
-                                    </span>
-                                    <span className="block text-xs text-neutral-500 dark:text-neutral-400 truncate">{formatAddressSummary(addr)}</span>
-                                  </span>
-                                </button>
-                              ))}
-                              <button type="button" onClick={() => selectSavedAddress('')}
-                                className={cn("flex items-center gap-3 py-3 px-4 rounded-xl border-2 font-semibold text-sm transition-all",
-                                  selectedAddressId === ''
-                                    ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-400"
-                                    : "border-dashed border-neutral-200 dark:border-neutral-700 text-neutral-500 hover:border-neutral-300"
-                                )}>
-                                <MapPin size={16} /> Nouvelle adresse (saisie manuelle)
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
                       <div>
                         <div className="flex items-center justify-between mb-1.5">
                           <label className={cn(labelCls, "mb-0")}>Adresse de livraison</label>
@@ -823,15 +780,9 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                         {liveQuote ? <div className="mt-2"><ShippingBreakdown quote={liveQuote} compact /></div> : null}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className={labelCls}>Ville</label>
-                          <input required name="city" value={formData.city} onChange={handleInputChange} className={inputCls} />
-                        </div>
-                        <div>
-                          <label className={labelCls}>Code postal</label>
-                          <input required name="zip" value={formData.zip} onChange={handleInputChange} className={inputCls} />
-                        </div>
+                      <div>
+                        <label htmlFor="checkout-city" className={labelCls}>Ville</label>
+                        <input id="checkout-city" required name="city" autoComplete="address-level2" value={formData.city} onChange={handleInputChange} className={inputCls} />
                       </div>
 
                       {isLoggedIn && (
@@ -867,6 +818,44 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                               <label htmlFor="checkout-address-label" className={labelCls}>Nom de l'adresse (facultatif)</label>
                               <input id="checkout-address-label" value={addressLabel} onChange={(e) => setAddressLabel(e.target.value)}
                                 maxLength={100} placeholder="Domicile, Bureau…" className={inputCls} />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {(loadingAddresses || savedAddresses.length > 0) && (
+                        <div role="group" aria-labelledby="checkout-saved-addresses-title" aria-describedby="checkout-saved-addresses-hint">
+                          <p id="checkout-saved-addresses-title" className={labelCls}>Mes adresses</p>
+                          <p id="checkout-saved-addresses-hint" className="-mt-1 mb-2 text-xs text-neutral-400">Choisir une adresse enregistrée remplit l'adresse de livraison ci-dessus.</p>
+                          {loadingAddresses ? (
+                            <p className="text-xs text-neutral-400 flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" /> Chargement de vos adresses…</p>
+                          ) : (
+                            <div className="grid gap-2">
+                              {savedAddresses.map((addr) => (
+                                <button key={addr.id} type="button" onClick={() => selectSavedAddress(addr.id)} aria-pressed={selectedAddressId === addr.id}
+                                  className={cn("flex items-start gap-3 text-left py-3 px-4 rounded-xl border-2 text-sm transition-all",
+                                    selectedAddressId === addr.id
+                                      ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20"
+                                      : "border-neutral-200 dark:border-neutral-700 hover:border-neutral-300"
+                                  )}>
+                                  <MapPin size={16} className={cn("mt-0.5 shrink-0", selectedAddressId === addr.id ? "text-orange-500" : "text-neutral-400")} />
+                                  <span className="min-w-0">
+                                    <span className={cn("font-semibold", selectedAddressId === addr.id ? "text-orange-700 dark:text-orange-400" : "text-neutral-700 dark:text-neutral-300")}>
+                                      {addr.label || 'Adresse'}
+                                      {addr.isDefault && <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-orange-500">Par défaut</span>}
+                                    </span>
+                                    <span className="block text-xs text-neutral-500 dark:text-neutral-400 truncate">{formatAddressSummary(addr)}</span>
+                                  </span>
+                                </button>
+                              ))}
+                              <button type="button" onClick={() => selectSavedAddress('')} aria-pressed={selectedAddressId === ''}
+                                className={cn("flex items-center gap-3 py-3 px-4 rounded-xl border-2 font-semibold text-sm transition-all",
+                                  selectedAddressId === ''
+                                    ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-400"
+                                    : "border-dashed border-neutral-200 dark:border-neutral-700 text-neutral-500 hover:border-neutral-300"
+                                )}>
+                                <MapPin size={16} /> Nouvelle adresse (saisie manuelle)
+                              </button>
                             </div>
                           )}
                         </div>
