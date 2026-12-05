@@ -23,19 +23,23 @@ import {
   Briefcase,
   AlertCircle,
   AlertTriangle,
-  LogOut
+  LogOut,
+  Clock,
+  XCircle,
+  Home
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import PartnerContractText, { printPartnerContract, downloadPartnerContractPdf } from "@/components/partner/PartnerContractText.jsx";
 import { CONTRACT_VERSION } from "@/assets/data/partnerContract.js";
-import { isAuthenticated, getCurrentUserPayload, logout, getUserProfile, refreshSession, loginPartnerLocal, storeAccessToken } from "@/services/authService";
+import { isAuthenticated, getCurrentUserPayload, logout, getUserProfile, refreshSession, loginPartnerLocal, storeAccessToken, invalidateUserProfileCache } from "@/services/authService";
 import { uploadFile } from "@/services/fileStorageService";
 import { getPartnerRegistrationAggregate, upgradeToPartner, registerPartnerStep1, registerPartnerStep2, registerPartnerStep3, registerPartnerStep4 } from "@/services/partnerService";
 import { getCatalogCategories, resolveBackendAssetUrl } from "@/services/categoryService";
 import ResetPasswordForm from "@/components/ResetPasswordForm";
 import InternationalPhoneField from "@/components/InternationalPhoneField";
 import { isValidInternationalPhone } from "@/utils/phone";
+import { friendlyErrorMessage } from "@/utils/errorMessages";
 
 const BRAND = "#6aa200";
 const cx = (...c) => c.filter(Boolean).join(" ");
@@ -57,7 +61,24 @@ const STATUS_LABELS = {
   VERIFIED: "Compte vérifié",
   REJECTED: "Dossier rejeté",
 };
-const isLockedPartnerStatus = (status) => ["STEP_4_PENDING", "UNDER_REVIEW", "VERIFIED"].includes(normalizePartnerStatus(status));
+// Dossier soumis (UNDER_REVIEW) ou validé (VERIFIED) : aucune étape n'est modifiable (l'API répond 409
+// PARTNER_REGISTRATION_LOCKED). STEP_4_PENDING (statut historique) reste finalisable pour passer en UNDER_REVIEW.
+const isLockedPartnerStatus = (status) => ["UNDER_REVIEW", "VERIFIED"].includes(normalizePartnerStatus(status));
+const errorKeyOf = (error) => `${error?.response?.data?.errorKey || ""}`.trim().toUpperCase();
+const PARTNER_ERROR_MESSAGES = {
+  PARTNER_UPGRADE_NOT_ALLOWED: "Ce compte (administrateur ou livreur) ne peut pas devenir vendeur. Utilisez un compte client pour ouvrir une boutique.",
+  EMAIL_MISMATCH: "L'adresse e-mail transmise ne correspond pas à celle de votre compte. Reconnectez-vous avec le bon compte puis réessayez.",
+  EMAIL_ALREADY_USED: "Cette adresse e-mail est déjà utilisée par un autre compte. Connectez-vous avec ce compte ou contactez notre équipe.",
+  PARTNER_REGISTRATION_LOCKED: "Votre dossier a déjà été transmis ou validé : il ne peut plus être modifié.",
+};
+const partnerErrorMessage = (error, fallback = "Une erreur est survenue. Veuillez réessayer.") =>
+  PARTNER_ERROR_MESSAGES[errorKeyOf(error)] || friendlyErrorMessage(error, fallback);
+const formatSubmissionDate = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+};
 const buildCdnPreviewUrl = (cdnBaseUrl, path) => {
   const base = `${cdnBaseUrl || ""}`.trim().replace(/\/+$/, "");
   const objectPath = `${path || ""}`.trim().replace(/^\/+/, "");
@@ -139,7 +160,7 @@ function TopHero({ step }) {
   );
 }
 
-function ProgressSteps({ step, setStep }) {
+function ProgressSteps({ step, setStep, locked = false }) {
   const steps = [
     { n: 1, label: "Compte" },
     { n: 2, label: "Entreprise" },
@@ -159,13 +180,18 @@ function ProgressSteps({ step, setStep }) {
       {steps.map((s) => {
         const active = s.n === step;
         const done = s.n < step;
+        const canGoBack = done && !locked;
         return (
           <button
             key={s.n}
-            onClick={() => done && setStep(s.n)} // Allow going back
+            type="button"
+            onClick={() => canGoBack && setStep(s.n)} // Retour à une étape déjà faite (sauf dossier verrouillé)
+            disabled={!canGoBack}
+            aria-current={active ? "step" : undefined}
+            aria-label={`Étape ${s.n} : ${s.label}${done ? " (terminée)" : ""}`}
             className={cx(
               "flex flex-col items-center gap-2 group outline-none",
-              done ? "cursor-pointer" : "cursor-default"
+              canGoBack ? "cursor-pointer" : "cursor-default"
             )}
           >
             <div 
@@ -304,6 +330,172 @@ function PDFContractViewer({ onAccept, accepted }) {
   );
 }
 
+// --- Vues de statut du dossier (soumis / refusé) ---
+
+/** Titre de page qui reçoit le focus à l'affichage (annonce du changement d'écran aux lecteurs d'écran). */
+function StatusHeading({ id, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <h1 id={id} ref={ref} tabIndex={-1} className="text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight outline-none">
+      {children}
+    </h1>
+  );
+}
+
+function StatusBadge({ tone, children }) {
+  const tones = {
+    amber: "bg-amber-50 border-amber-200 text-amber-800",
+    red: "bg-red-50 border-red-200 text-red-700",
+  };
+  return (
+    <div role="status" aria-live="polite" className={cx("inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider", tones[tone])}>
+      <span className={cx("h-2 w-2 rounded-full", tone === "red" ? "bg-red-500" : "bg-amber-500")} aria-hidden="true" />
+      {children}
+    </div>
+  );
+}
+
+function StatusSecondaryActions({ onLogout }) {
+  return (
+    <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3">
+      <Link
+        to="/profile"
+        className="inline-flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-5 py-3 text-sm font-bold text-neutral-700 hover:border-neutral-300 hover:text-neutral-900 transition"
+      >
+        <User size={16} aria-hidden="true" /> Retour à mon profil
+      </Link>
+      <Link
+        to="/"
+        className="inline-flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-5 py-3 text-sm font-bold text-neutral-700 hover:border-neutral-300 hover:text-neutral-900 transition"
+      >
+        <Home size={16} aria-hidden="true" /> Retour à la boutique
+      </Link>
+      <button
+        type="button"
+        onClick={onLogout}
+        className="inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-neutral-500 hover:text-red-500 hover:bg-red-50 transition"
+      >
+        <LogOut size={16} aria-hidden="true" /> Changer de compte
+      </button>
+    </div>
+  );
+}
+
+function SubmittedFileSummary({ summary }) {
+  return (
+    <section aria-labelledby="partner-file-summary" className="rounded-2xl border border-neutral-200 bg-white p-5">
+      <h2 id="partner-file-summary" className="text-sm font-black uppercase text-neutral-400 tracking-wider mb-4">
+        Votre dossier (lecture seule)
+      </h2>
+      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+        {summary.fields.map((f) => (
+          <div key={f.label}>
+            <dt className="text-xs font-bold text-neutral-500">{f.label}</dt>
+            <dd className="font-medium text-neutral-900 break-words">{f.value || "Non renseigné"}</dd>
+          </div>
+        ))}
+      </dl>
+      <h3 className="mt-5 mb-2 text-xs font-bold text-neutral-500">Pièces justificatives</h3>
+      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+        {summary.documents.map((d) => (
+          <li key={d.label} className="flex items-center gap-2">
+            {d.provided ? (
+              <Check size={16} className="text-[#6aa200] shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertCircle size={16} className="text-neutral-400 shrink-0" aria-hidden="true" />
+            )}
+            <span className={d.provided ? "text-neutral-800" : "text-neutral-500"}>
+              {d.label} : {d.provided ? "fournie" : "non fournie"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function UnderReviewView({ submittedAt, summary, onLogout }) {
+  const submittedLabel = formatSubmissionDate(submittedAt);
+  return (
+    <section aria-labelledby="partner-status-title" className="bg-white/80 backdrop-blur-xl border border-white/60 rounded-[32px] p-6 sm:p-10 shadow-2xl shadow-neutral-200/40 space-y-8" data-testid="partner-under-review">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-5">
+        <div className="h-14 w-14 shrink-0 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center" aria-hidden="true">
+          <Clock size={28} />
+        </div>
+        <div className="space-y-3">
+          <StatusBadge tone="amber">Statut : en cours d&apos;analyse</StatusBadge>
+          <StatusHeading id="partner-status-title">Dossier en cours d&apos;analyse</StatusHeading>
+          <p className="text-neutral-600 font-medium leading-relaxed">
+            Merci ! Votre dossier vendeur a bien été transmis{submittedLabel ? <> le <strong className="text-neutral-900">{submittedLabel}</strong></> : null}.
+            Il ne peut plus être modifié pendant son analyse.
+          </p>
+        </div>
+      </div>
+
+      <section aria-labelledby="partner-next-steps" className="rounded-2xl bg-neutral-50 border border-neutral-200 p-5">
+        <h2 id="partner-next-steps" className="font-bold text-neutral-900 mb-3">Et maintenant ?</h2>
+        <ol className="space-y-2 text-sm text-neutral-700 list-decimal pl-5">
+          <li>Notre équipe vérifie vos informations et vos pièces justificatives (identité, registre de commerce, DFE).</li>
+          <li>Si votre dossier est validé, votre espace vendeur s&apos;ouvre : vous pourrez publier vos produits.</li>
+          <li>S&apos;il manque quelque chose, votre dossier vous est renvoyé avec le motif, pour que vous puissiez le corriger.</li>
+        </ol>
+        <p className="mt-3 text-xs text-neutral-500">Le résultat s&apos;affiche sur cette page : revenez la consulter.</p>
+      </section>
+
+      {summary ? <SubmittedFileSummary summary={summary} /> : null}
+
+      <StatusSecondaryActions onLogout={onLogout} />
+    </section>
+  );
+}
+
+function RejectedView({ comment, onCorrect, onLogout }) {
+  const reason = `${comment || ""}`.trim();
+  return (
+    <section aria-labelledby="partner-status-title" className="bg-white/80 backdrop-blur-xl border border-white/60 rounded-[32px] p-6 sm:p-10 shadow-2xl shadow-neutral-200/40 space-y-8" data-testid="partner-rejected">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-5">
+        <div className="h-14 w-14 shrink-0 rounded-2xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center" aria-hidden="true">
+          <XCircle size={28} />
+        </div>
+        <div className="space-y-3">
+          <StatusBadge tone="red">Statut : refusé</StatusBadge>
+          <StatusHeading id="partner-status-title">Dossier refusé</StatusHeading>
+          <p className="text-neutral-600 font-medium leading-relaxed">
+            Votre dossier vendeur n&apos;a pas pu être validé en l&apos;état. Corrigez-le puis renvoyez-le : il sera de nouveau analysé.
+          </p>
+        </div>
+      </div>
+
+      <section aria-labelledby="partner-reject-reason" className="rounded-2xl border border-red-200 bg-red-50 p-5">
+        <h2 id="partner-reject-reason" className="font-bold text-red-800 mb-2">Motif du refus</h2>
+        {reason ? (
+          <p className="text-sm text-red-900 whitespace-pre-line break-words" data-testid="partner-reject-reason">{reason}</p>
+        ) : (
+          <p className="text-sm text-red-900" data-testid="partner-reject-reason">
+            Aucun motif précis n&apos;a été indiqué. Vérifiez vos informations et vos pièces justificatives (identité, registre de commerce, DFE),
+            ou <Link to="/contact" className="font-bold underline underline-offset-2">contactez notre équipe</Link>.
+          </p>
+        )}
+      </section>
+
+      <div className="flex flex-col gap-4">
+        <button
+          type="button"
+          onClick={onCorrect}
+          className="w-full sm:w-auto self-start inline-flex items-center justify-center gap-2 rounded-xl px-8 py-3.5 font-bold text-white shadow-lg shadow-[#6aa200]/30 hover:shadow-xl hover:shadow-[#6aa200]/40 hover:-translate-y-0.5 transition"
+          style={{ background: BRAND }}
+        >
+          Corriger et renvoyer mon dossier <ArrowRight size={18} aria-hidden="true" />
+        </button>
+        <StatusSecondaryActions onLogout={onLogout} />
+      </div>
+    </section>
+  );
+}
+
 // --- Main Page ---
 
 export default function Seller() {
@@ -314,6 +506,13 @@ export default function Seller() {
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [partnerLoginOnly, setPartnerLoginOnly] = useState(false);
   const [partnerStatus, setPartnerStatus] = useState("");
+  const [reviewComment, setReviewComment] = useState("");
+  const [submittedAt, setSubmittedAt] = useState(null);
+  // Dossier REJECTED : l'écran « Dossier refusé » est affiché tant que le partenaire n'a pas choisi de le corriger.
+  const [editingRejected, setEditingRejected] = useState(false);
+  const [profileEmail, setProfileEmail] = useState("");
+  // Session ouverte : le statut du dossier est relu avant d'afficher quoi que ce soit (pas de formulaire fugace).
+  const [hydrating, setHydrating] = useState(() => isAuthenticated());
   const [categoryOptions, setCategoryOptions] = useState([]);
   
   const isAuth = isAuthenticated();
@@ -435,11 +634,25 @@ export default function Seller() {
     }));
   }, [categoryOptions, currentUserEmail, currentUserFirstName, currentUserLastName]);
 
+  const applyReviewInfo = useCallback((profile, aggregate) => {
+    const partner = aggregate?.partner || {};
+    setReviewComment(`${profile?.registrationReviewComment ?? partner.registrationReviewComment ?? ""}`.trim());
+    setSubmittedAt(
+      profile?.registrationSubmittedAt || partner.registrationSubmittedAt
+      || profile?.contractAcceptedAt || partner.contractAcceptedAt || null
+    );
+  }, []);
+
   const resolvePartnerRoute = (status, aggregate) => {
     const normalizedStatus = normalizePartnerStatus(status || aggregate?.currentStatus);
     setPartnerStatus(normalizedStatus);
+    if (normalizedStatus !== "REJECTED") {
+      setEditingRejected(false);
+    }
 
     if (normalizedStatus === "VERIFIED") {
+      // Le garde de /sel-off relit le profil : on ne lui laisse pas un statut en cache périmé.
+      invalidateUserProfileCache();
       navigate("/sel-off/dashboard", { replace: true });
       return true;
     }
@@ -457,6 +670,40 @@ export default function Seller() {
     }
 
     return false;
+  };
+
+  /**
+   * Relit le dossier partenaire (profil + agrégat) et oriente selon son statut. `knownProfile` (ex. réponse de
+   * l'upgrade) évite un aller-retour. Retourne null si annulé, sinon { profile, status, redirected }.
+   */
+  const syncPartnerState = async (userId, { knownProfile = null, isCancelled = () => false } = {}) => {
+    const profile = knownProfile?.registrationStatus ? knownProfile : await getUserProfile(userId);
+    if (isCancelled()) return null;
+    const status = normalizePartnerStatus(profile?.registrationStatus);
+    if (!status) {
+      return { profile, status, redirected: false };
+    }
+    const aggregate = status !== "STEP_1_PENDING"
+      ? await getPartnerRegistrationAggregate().catch(() => null)
+      : null;
+    if (isCancelled()) return null;
+    applyPartnerDataToForm(profile, aggregate);
+    applyReviewInfo(profile, aggregate);
+    const redirected = resolvePartnerRoute(status, aggregate);
+    return { profile, status, redirected };
+  };
+
+  /** 409 PARTNER_REGISTRATION_LOCKED : le dossier a changé de statut côté serveur, on le relit. */
+  const reloadAfterLock = async () => {
+    invalidateUserProfileCache();
+    const userId = `${getCurrentUserPayload()?.sub || ""}`.trim();
+    if (!userId) return;
+    await syncPartnerState(userId).catch(() => null);
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    window.location.reload();
   };
 
   useEffect(() => {
@@ -481,39 +728,34 @@ export default function Seller() {
     lastProfileFetchRef.current = currentUserId;
 
     let cancelled = false;
+    let done = false;
     const hydratePartnerState = async () => {
       try {
-        const profile = await getUserProfile(currentUserId);
-        if (cancelled) return;
-
-        const normalizedStatus = normalizePartnerStatus(profile?.registrationStatus);
-        if (!normalizedStatus) {
-          const phone = `${profile?.phoneNumber || ""}`.trim();
-          if (!phone) return;
-          setFormData((prev) => ({ ...prev, phone: prev.phone || phone }));
-          return;
-        }
-
-        let aggregate = null;
-        if (normalizedStatus !== "STEP_1_PENDING") {
-          try {
-            aggregate = await getPartnerRegistrationAggregate();
-          } catch (_error) {
-            aggregate = null;
-          }
-          if (cancelled) return;
-        }
-
-        applyPartnerDataToForm(profile, aggregate);
-        resolvePartnerRoute(normalizedStatus, aggregate);
-      } catch (_error) {}
+        const result = await syncPartnerState(currentUserId, { isCancelled: () => cancelled });
+        if (!result || cancelled || result.status) return;
+        // Compte client (pas encore partenaire) : pré-remplit téléphone et e-mail du compte pour l'upgrade.
+        const phone = `${result.profile?.phoneNumber || ""}`.trim();
+        const email = `${result.profile?.email || ""}`.trim();
+        if (email) setProfileEmail(email);
+        if (phone) setFormData((prev) => ({ ...prev, phone: prev.phone || phone }));
+      } catch (_error) {
+        // Profil illisible : le parcours reste utilisable depuis l'étape 1.
+      } finally {
+        done = true;
+        if (!cancelled) setHydrating(false);
+      }
     };
 
+    setHydrating(true);
     hydratePartnerState();
 
     return () => {
       cancelled = true;
+      // Effet annulé avant la fin (ex. double montage en StrictMode) : la prochaine exécution doit relire le profil.
+      if (!done) lastProfileFetchRef.current = null;
     };
+    // Une seule lecture par utilisateur (garde lastProfileFetchRef) : syncPartnerState est volontairement hors dépendances.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuth, currentUserId, currentUserFirstName, currentUserLastName, currentUserEmail]);
 
   const handleChange = (field, value) => {
@@ -577,7 +819,12 @@ export default function Seller() {
     return null;
   };
 
-  const goPrev = () => setStep((prev) => Math.max(prev - 1, 1));
+  const formLocked = isLockedPartnerStatus(partnerStatus);
+
+  const goPrev = () => {
+    if (formLocked) return;
+    setStep((prev) => Math.max(prev - 1, 1));
+  };
 
   const goNext = async () => {
     if (!isAuth && step === 1 && authMode === "login" && showResetPassword) {
@@ -589,29 +836,29 @@ export default function Seller() {
       return;
     }
     if (stepLoading) return;
+    // Dossier soumis ou validé : seules la relecture du statut (étape 1) est permise, jamais l'envoi des étapes 2/3.
+    if (formLocked && step > 1) return;
 
     setStepLoading(true);
     try {
       if (step === 1) {
         if (isAuth) {
           if (isPartner) {
-            const profile = await getUserProfile(currentUserId);
-            const aggregate = normalizePartnerStatus(profile?.registrationStatus) !== "STEP_1_PENDING"
-              ? await getPartnerRegistrationAggregate().catch(() => null)
-              : null;
-            applyPartnerDataToForm(profile, aggregate);
-            const redirected = resolvePartnerRoute(profile?.registrationStatus, aggregate);
-            if (!redirected) {
+            const result = await syncPartnerState(currentUserId);
+            if (result && !result.redirected && result.status) {
               toast.success("Inscription partenaire retrouvée.");
             }
             return;
           }
+          // L'e-mail envoyé est toujours celui du compte connecté (jeton, sinon profil) : l'API refuse tout autre
+          // e-mail (409 EMAIL_MISMATCH).
+          const accountEmail = currentUserEmail || profileEmail || null;
           const upgraded = await upgradeToPartner({
             firstName: formData.firstName,
             lastName: formData.lastName,
-            email: formData.email,
+            email: accountEmail,
             phoneNumber: formData.phone,
-            password: formData.password || null
+            password: null
           });
           if (upgraded?.accessToken) {
             storeAccessToken(upgraded.accessToken);
@@ -621,21 +868,23 @@ export default function Seller() {
               throw new Error("Session invalide. Veuillez vous reconnecter.");
             }
           }
-          setStep(2);
+          // Rôle et statut viennent de changer : le profil en cache (60 s) ne doit plus servir.
+          invalidateUserProfileCache();
+          const upgradedUserId = `${getCurrentUserPayload()?.sub || currentUserId}`.trim();
+          const result = await syncPartnerState(upgradedUserId, { knownProfile: upgraded?.partner });
+          if (!result?.status) {
+            // Statut illisible : comportement historique (dossier neuf, étape 2).
+            setStep(2);
+          }
           return;
         }
 
         if (authMode === "login") {
           await loginPartnerLocal({ email: formData.email, password: formData.password });
+          invalidateUserProfileCache();
           const loggedPayload = getCurrentUserPayload();
-          const profile = await getUserProfile(loggedPayload?.sub);
-          const normalizedStatus = normalizePartnerStatus(profile?.registrationStatus);
-          const aggregate = normalizedStatus && normalizedStatus !== "STEP_1_PENDING"
-            ? await getPartnerRegistrationAggregate().catch(() => null)
-            : null;
-          applyPartnerDataToForm(profile, aggregate);
-          const redirected = resolvePartnerRoute(profile?.registrationStatus, aggregate);
-          if (!redirected) {
+          const result = await syncPartnerState(loggedPayload?.sub);
+          if (result && !result.redirected) {
             toast.success("Connexion réussie.");
           }
           return;
@@ -682,13 +931,20 @@ export default function Seller() {
       }
     } catch (error) {
       const status = error?.response?.status;
-      if (status === 409) {
+      const errorKey = errorKeyOf(error);
+      if (errorKey === "PARTNER_REGISTRATION_LOCKED") {
+        toast.error(PARTNER_ERROR_MESSAGES.PARTNER_REGISTRATION_LOCKED);
+        await reloadAfterLock();
+        return;
+      }
+      // Inscription d'un visiteur avec un e-mail déjà connu : on bascule vers la connexion.
+      if (status === 409 && !isAuth && step === 1 && authMode === "signup" && (!errorKey || errorKey === "EMAIL_ALREADY_USED")) {
         setShowResetPassword(false);
         setAuthMode("login");
         toast.error("Cet email existe déjà. Connectez-vous pour continuer.");
         return;
       }
-      toast.error(error?.response?.data?.message || error?.message || "Une erreur est survenue.");
+      toast.error(partnerErrorMessage(error));
     } finally {
       setStepLoading(false);
     }
@@ -701,7 +957,7 @@ export default function Seller() {
       return;
     }
     if (stepLoading) return;
-    if (isLockedPartnerStatus(partnerStatus)) return;
+    if (formLocked) return;
     setStepLoading(true);
     try {
       const response = await registerPartnerStep4({
@@ -714,6 +970,10 @@ export default function Seller() {
       });
       const normalizedStatus = normalizePartnerStatus(response?.registrationStatus);
       setPartnerStatus(normalizedStatus);
+      setEditingRejected(false);
+      setReviewComment(`${response?.registrationReviewComment || ""}`.trim());
+      setSubmittedAt(response?.registrationSubmittedAt || response?.contractAcceptedAt || new Date().toISOString());
+      invalidateUserProfileCache();
 
       if (normalizedStatus === "VERIFIED") {
         toast.success("Félicitations ! Votre compte partenaire est validé.");
@@ -723,10 +983,45 @@ export default function Seller() {
 
       toast.success("Votre dossier partenaire a bien été transmis.");
     } catch (error) {
-      toast.error(error?.response?.data?.message || error?.message || "Une erreur est survenue.");
+      if (errorKeyOf(error) === "PARTNER_REGISTRATION_LOCKED") {
+        toast.error(PARTNER_ERROR_MESSAGES.PARTNER_REGISTRATION_LOCKED);
+        await reloadAfterLock();
+        return;
+      }
+      toast.error(partnerErrorMessage(error));
     } finally {
       setStepLoading(false);
     }
+  };
+
+  const currentStatus = normalizePartnerStatus(partnerStatus);
+  // UNDER_REVIEW (et VERIFIED, redirigé vers /sel-off) n'affichent jamais le formulaire ; REJECTED affiche d'abord le motif.
+  const statusView = !isAuth
+    ? null
+    : currentStatus === "UNDER_REVIEW"
+      ? "review"
+      : currentStatus === "REJECTED" && !editingRejected
+        ? "rejected"
+        : null;
+  const showHydrating = isAuth && hydrating;
+  const fileSummary = {
+    fields: [
+      { label: "Boutique", value: formData.storeName },
+      { label: "Catégorie principale", value: selectedCategoryLabel },
+      { label: "Ville", value: [formData.city, formData.region].filter(Boolean).join(", ") },
+      { label: "Numéro de DFE", value: formData.dfeNumber },
+    ],
+    documents: [
+      { label: "Pièce d'identité", provided: Boolean(formData.idDocument?.path) },
+      { label: "Registre de commerce", provided: Boolean(formData.businessRegistrationDocument?.path) },
+      { label: "Document NINEA", provided: Boolean(formData.nineaDocument?.path) },
+      { label: "Document DFE", provided: Boolean(formData.dfeDocument?.path) },
+    ],
+  };
+  const startRejectedCorrection = () => {
+    setEditingRejected(true);
+    setStep(2);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
@@ -781,13 +1076,37 @@ export default function Seller() {
             </div>
           </div>
 
+          {showHydrating ? (
+            <div role="status" aria-live="polite" className="bg-white/80 backdrop-blur-xl border border-white/60 rounded-[32px] p-10 shadow-2xl shadow-neutral-200/40 flex items-center justify-center gap-3 text-sm font-bold text-neutral-500 min-h-[300px]">
+              <Loader2 size={20} className="animate-spin text-[#6aa200]" aria-hidden="true" />
+              Chargement de votre dossier vendeur…
+            </div>
+          ) : statusView === "review" ? (
+            <UnderReviewView submittedAt={submittedAt} summary={fileSummary} onLogout={handleLogout} />
+          ) : statusView === "rejected" ? (
+            <RejectedView comment={reviewComment} onCorrect={startRejectedCorrection} onLogout={handleLogout} />
+          ) : (
+          <>
           {!partnerLoginOnly ? <TopHero step={step} /> : null}
 
           <div className="bg-white/80 backdrop-blur-xl border border-white/60 rounded-[32px] p-6 sm:p-10 shadow-2xl shadow-neutral-200/40 relative">
              
              {!partnerLoginOnly ? (
                <div className="mb-10 mt-2">
-                 <ProgressSteps step={step} setStep={setStep} />
+                 <ProgressSteps step={step} setStep={setStep} locked={formLocked} />
+               </div>
+             ) : null}
+
+             {isAuth && currentStatus === "REJECTED" && editingRejected ? (
+               <div role="note" className="mb-8 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 flex gap-3" data-testid="partner-rejected-reminder">
+                 <AlertTriangle size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
+                 <div>
+                   <p className="font-bold">Correction de votre dossier refusé</p>
+                   <p className="mt-1 whitespace-pre-line break-words">
+                     {reviewComment ? `Motif : ${reviewComment}` : "Vérifiez vos informations et vos pièces justificatives."}
+                   </p>
+                   <p className="mt-1 text-xs text-red-700">Parcourez les étapes puis finalisez : votre dossier sera de nouveau analysé.</p>
+                 </div>
                </div>
              ) : null}
 
@@ -1254,22 +1573,10 @@ export default function Seller() {
                  {/* STEP 4: CONTRAT */}
                  {step === 4 && (
                    <motion.div key="step4" {...stepAnim} className="space-y-8">
-                     {normalizePartnerStatus(partnerStatus) === "UNDER_REVIEW" ? (
-                       <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 flex gap-3">
-                         <AlertTriangle size={18} className="shrink-0 mt-0.5" />
-                         Votre dossier est en cours d'analyse. Vous ne pouvez plus le modifier pour le moment.
-                       </div>
-                     ) : null}
-                     {normalizePartnerStatus(partnerStatus) === "STEP_4_PENDING" ? (
+                     {currentStatus === "STEP_4_PENDING" ? (
                        <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 flex gap-3">
                          <AlertCircle size={18} className="shrink-0 mt-0.5" />
-                         Votre dossier a été finalisé. La vérification est encore en attente.
-                       </div>
-                     ) : null}
-                     {normalizePartnerStatus(partnerStatus) === "REJECTED" ? (
-                       <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 flex gap-3">
-                         <AlertTriangle size={18} className="shrink-0 mt-0.5" />
-                         Votre précédent dossier a été rejeté. Vérifiez les informations puis soumettez à nouveau.
+                         Votre dossier n'a pas encore été transmis pour vérification. Finalisez-le pour l'envoyer à notre équipe.
                        </div>
                      ) : null}
                      <div className="space-y-4">
@@ -1330,8 +1637,9 @@ export default function Seller() {
              {/* Footer Navigation */}
              <div className="flex items-center justify-between mt-10 pt-6 border-t border-neutral-100">
                <button 
+                 type="button"
                  onClick={goPrev}
-                 disabled={step === 1 || stepLoading}
+                 disabled={step === 1 || stepLoading || formLocked}
                  className="px-6 py-3 rounded-xl font-bold text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 transition disabled:opacity-0"
                >
                  Précédent
@@ -1350,17 +1658,19 @@ export default function Seller() {
                   ) : (
                     <button
                       onClick={finalizeRegistration}
-                      disabled={stepLoading || !formData.contractAccepted || !formData.dfeDocument?.path || !`${formData.dfeNumber || ""}`.trim() || isLockedPartnerStatus(partnerStatus)}
+                      disabled={stepLoading || !formData.contractAccepted || !formData.dfeDocument?.path || !`${formData.dfeNumber || ""}`.trim() || formLocked}
                       className="group px-8 py-3 rounded-xl font-bold text-white shadow-lg shadow-[#6aa200]/30 hover:shadow-xl hover:shadow-[#6aa200]/40 hover:-translate-y-0.5 transition flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
                       style={{ background: BRAND }}
                     >
                       {stepLoading && <Loader2 size={18} className="animate-spin" />}
-                      {stepLoading ? "Traitement..." : isLockedPartnerStatus(partnerStatus) ? "Dossier en traitement" : "Finaliser l'inscription"}
+                      {stepLoading ? "Traitement..." : formLocked ? "Dossier en traitement" : currentStatus === "REJECTED" ? "Renvoyer mon dossier" : "Finaliser l'inscription"}
                     </button>
                   )}
                 </div>
 
           </div>
+          </>
+          )}
         </div>
       </div>
     </div>

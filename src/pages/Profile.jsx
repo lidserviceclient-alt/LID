@@ -621,6 +621,10 @@ export default function Profile() {
   const requestedTab = searchParams.get('tab');
   const activeTab = PROFILE_TABS.includes(requestedTab) ? requestedTab : 'overview';
   const tokenPayload = getCurrentUserPayload();
+  // Les comptes d'équipe (admin, livreur) ne peuvent pas devenir vendeurs (l'API refuse l'upgrade) : pas de lien « Ma boutique ».
+  const canOpenShop = !(Array.isArray(tokenPayload?.roles) ? tokenPayload.roles : [])
+    .map((r) => `${r || ''}`.replace(/^ROLE_/, '').trim().toUpperCase())
+    .some((r) => ['ADMIN', 'SUPER_ADMIN', 'LIVREUR'].includes(r));
   const { wishlistItems } = useWishlist();
   const customerSession = useCustomerSession();
   const localWishlistCount = wishlistItems.length;
@@ -922,9 +926,11 @@ export default function Profile() {
                 active={activeTab === 'addresses'} 
                 onClick={() => setActiveTab('addresses')} 
               />
-              <Link to="/sel-off">
-                <SidebarItem icon={Store} label="Ma boutique" active={false} onClick={() => {}} />
-              </Link>
+              {canOpenShop ? (
+                <Link to="/sel-off">
+                  <SidebarItem icon={Store} label="Ma boutique" active={false} onClick={() => {}} />
+                </Link>
+              ) : null}
               <div className="my-2 border-t border-neutral-100 dark:border-neutral-800" />
               <SidebarItem 
                 icon={Settings} 

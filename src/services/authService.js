@@ -174,6 +174,12 @@ export const primeUserProfileCache = (userId, profile) => {
   profileCache.set(`${userId}`, { data: profile, timestamp: Date.now(), promise: null });
 };
 
+/** Oublie le profil en cache (ex. après passage client -> partenaire) pour que statut et rôles soient relus. */
+export const invalidateUserProfileCache = (userId) => {
+  if (userId) profileCache.delete(`${userId}`);
+  else profileCache.clear();
+};
+
 export const updateUserProfile = async (userId, payload) => {
   const encodedUserId = encodeURIComponent(userId);
   const { data } = await api.put(`/api/v1/customers/${encodedUserId}`, payload);
