@@ -5,7 +5,6 @@ import {
   User, 
   Package, 
   MapPin, 
-  CreditCard, 
   Settings, 
   LogOut, 
   Heart,
@@ -51,7 +50,6 @@ import Avatar from '@/components/Avatar';
 import OrderList, { OrderCardSkeleton, OrdersEmptyState } from '@/components/orders/OrderList';
 import { friendlyErrorMessage } from '@/utils/errorMessages';
 
-const PAYMENT_STORAGE_KEY = 'paymentMethods';
 const PREFS_STORAGE_KEY = 'appPreferences';
 
 const loadLocalJson = (key, fallback) => {
@@ -171,12 +169,6 @@ const AddressCard = ({ address, onDelete, onSetDefault, onEdit, zoneName }) => {
 };
 
 // --- Sections ---
-
-const maskCardNumber = (value) => {
-  const digits = `${value || ''}`.replace(/\D/g, '');
-  if (digits.length < 4) return '••••';
-  return `•••• •••• •••• ${digits.slice(-4)}`;
-};
 
 const OverviewSection = ({ stats, recentOrders, onSeeAllOrders, loading }) => (
   <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -445,126 +437,6 @@ const AddressSection = ({ addresses, loading, onCreate, onUpdate, onDelete, onSe
   );
 };
 
-const PaymentSection = ({ paymentMethods, onAdd, onRemove }) => {
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({
-    type: 'card',
-    label: '',
-    cardNumber: '',
-    cardName: '',
-    expiry: '',
-    phone: ''
-  });
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (form.type === 'card' && !form.cardNumber) {
-      toast.error("Numéro de carte requis.");
-      return;
-    }
-    if (form.type === 'mobile' && !form.phone) {
-      toast.error("Numéro de téléphone requis.");
-      return;
-    }
-    onAdd(form);
-    setForm({
-      type: 'card',
-      label: '',
-      cardNumber: '',
-      cardName: '',
-      expiry: '',
-      phone: ''
-    });
-    setShowForm(false);
-  };
-
-  return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-bold text-neutral-900">Moyens de paiement</h2>
-        <button 
-          onClick={() => setShowForm((v) => !v)}
-          className="bg-neutral-900 hover:bg-neutral-800 text-white px-4 py-2 rounded-xl text-sm font-bold transition-colors"
-        >
-          {showForm ? 'Fermer' : '+ Ajouter'}
-        </button>
-      </div>
-      {showForm && (
-        <form onSubmit={handleSubmit} className="bg-white p-6 rounded-2xl border border-neutral-200 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <label className="text-xs font-bold text-neutral-500 uppercase">Type</label>
-            <select name="type" value={form.type} onChange={handleChange} className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none">
-              <option value="card">Carte</option>
-              <option value="mobile">Mobile money</option>
-            </select>
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-bold text-neutral-500 uppercase">Libellé</label>
-            <input name="label" value={form.label} onChange={handleChange} className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none" />
-          </div>
-          {form.type === 'card' ? (
-            <>
-              <div className="space-y-1 md:col-span-2">
-                <label className="text-xs font-bold text-neutral-500 uppercase">Numéro de carte</label>
-                <input name="cardNumber" value={form.cardNumber} onChange={handleChange} className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none" />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-neutral-500 uppercase">Nom sur la carte</label>
-                <input name="cardName" value={form.cardName} onChange={handleChange} className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none" />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-bold text-neutral-500 uppercase">Expiration</label>
-                <input name="expiry" value={form.expiry} onChange={handleChange} placeholder="MM/AA" className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none" />
-              </div>
-            </>
-          ) : (
-            <div className="space-y-1 md:col-span-2">
-              <label className="text-xs font-bold text-neutral-500 uppercase">Téléphone</label>
-              <input name="phone" value={form.phone} onChange={handleChange} className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none" />
-            </div>
-          )}
-          <div className="md:col-span-2 flex justify-end">
-            <button type="submit" className="text-sm font-bold text-white bg-[#6aa200] hover:bg-[#5a8a00] px-4 py-2 rounded-lg transition-colors">
-              Enregistrer
-            </button>
-          </div>
-        </form>
-      )}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {paymentMethods.length === 0 ? (
-          <div className="text-sm text-neutral-500">Aucun moyen de paiement enregistré.</div>
-        ) : (
-          paymentMethods.map((method) => (
-            <div key={method.id} className="p-5 rounded-2xl border border-neutral-200 bg-white flex items-start justify-between">
-              <div>
-                <div className="flex items-center gap-2 text-sm font-bold text-neutral-900">
-                  <CreditCard size={16} />
-                  {method.label || (method.type === 'mobile' ? 'Mobile money' : 'Carte bancaire')}
-                </div>
-                {method.type === 'card' ? (
-                  <div className="text-xs text-neutral-500 mt-2">
-                    {method.cardNumberMasked} • {method.expiry || '—'}
-                  </div>
-                ) : (
-                  <div className="text-xs text-neutral-500 mt-2">{method.phone}</div>
-                )}
-              </div>
-              <button onClick={() => onRemove(method.id)} className="text-xs font-bold text-neutral-400 hover:text-red-500">
-                Supprimer
-              </button>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-  );
-};
-
 const SettingsSection = ({ profile, userId, onProfileUpdated }) => {
   const [form, setForm] = useState({
     firstName: '',
@@ -745,19 +617,15 @@ const SettingsSection = ({ profile, userId, onProfileUpdated }) => {
 export default function Profile() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'overview';
+  const PROFILE_TABS = ['overview', 'orders', 'addresses', 'settings'];
+  const requestedTab = searchParams.get('tab');
+  const activeTab = PROFILE_TABS.includes(requestedTab) ? requestedTab : 'overview';
   const tokenPayload = getCurrentUserPayload();
   const { wishlistItems } = useWishlist();
   const customerSession = useCustomerSession();
   const localWishlistCount = wishlistItems.length;
   const [orderBusyAction, setOrderBusyAction] = useState('');
   const { data: appConfig } = useAppConfig();
-  const [paymentMethods, setPaymentMethods] = useState(() => loadLocalJson(PAYMENT_STORAGE_KEY, []));
-
-  useEffect(() => {
-    saveLocalJson(PAYMENT_STORAGE_KEY, paymentMethods);
-  }, [paymentMethods]);
-
   const setActiveTab = (nextTab) => {
     const next = new URLSearchParams(searchParams);
     if (nextTab) next.set('tab', nextTab);
@@ -1008,25 +876,6 @@ export default function Profile() {
     }
   };
 
-  const handleAddPaymentMethod = (method) => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const cardNumberMasked = method.type === 'card' ? maskCardNumber(method.cardNumber) : '';
-    setPaymentMethods((prev) => [
-      {
-        ...method,
-        id,
-        cardNumberMasked
-      },
-      ...prev
-    ]);
-    toast.success("Moyen de paiement enregistré.");
-  };
-
-  const handleRemovePaymentMethod = (id) => {
-    setPaymentMethods((prev) => prev.filter((method) => method.id !== id));
-    toast.success("Moyen de paiement supprimé.");
-  };
-
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 pt-8 pb-20">
       <PageSEO title="Mon Profil" noindex />
@@ -1076,12 +925,6 @@ export default function Profile() {
               <Link to="/sel-off">
                 <SidebarItem icon={Store} label="Ma boutique" active={false} onClick={() => {}} />
               </Link>
-              <SidebarItem 
-                icon={CreditCard} 
-                label="Moyens de paiement" 
-                active={activeTab === 'payments'} 
-                onClick={() => setActiveTab('payments')} 
-              />
               <div className="my-2 border-t border-neutral-100 dark:border-neutral-800" />
               <SidebarItem 
                 icon={Settings} 
@@ -1133,13 +976,6 @@ export default function Profile() {
                 profile={userProfile} 
                 userId={tokenPayload?.sub}
                 onProfileUpdated={handleProfileUpdated}
-              />
-            )}
-            {activeTab === 'payments' && (
-              <PaymentSection
-                paymentMethods={paymentMethods}
-                onAdd={handleAddPaymentMethod}
-                onRemove={handleRemovePaymentMethod}
               />
             )}
           </div>
