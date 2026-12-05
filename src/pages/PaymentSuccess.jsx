@@ -9,12 +9,12 @@ import { friendlyErrorMessage, readPaymentReturnParams } from '@/utils/errorMess
 
 const verifyPromiseByToken = new Map();
 
-function getOrCreateVerifyPromise(token) {
+function getOrCreateVerifyPromise(token, providerResponseCode) {
   const existing = verifyPromiseByToken.get(token);
   if (existing) {
     return existing;
   }
-  const promise = verifyPayment(token).finally(() => {
+  const promise = verifyPayment(token, providerResponseCode).finally(() => {
     verifyPromiseByToken.delete(token);
   });
   verifyPromiseByToken.set(token, promise);
@@ -33,7 +33,7 @@ export default function PaymentSuccess() {
   }, [consumePurchasedItems]);
 
   useEffect(() => {
-    const token = readPaymentReturnParams(params).token;
+    const { token, responseCode } = readPaymentReturnParams(params);
     if (!token) {
       setState({ loading: false, ok: false, message: 'Token de paiement manquant.' });
       return;
@@ -57,7 +57,9 @@ export default function PaymentSuccess() {
     }
 
     let mounted = true;
-    getOrCreateVerifyPromise(token)
+    // Le responsecode du retour (ex. -1 sur la croix « annuler », sans notification) est transmis au backend, qui
+    // vérifie auprès de Paiement Pro et décide d'annuler ou non. Les relances ci-dessous ne le renvoient pas.
+    getOrCreateVerifyPromise(token, responseCode)
       .then((data) => {
         if (!mounted) return;
         // On ne met en cache que le succes : un PENDING doit pouvoir evoluer

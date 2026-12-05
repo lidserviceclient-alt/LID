@@ -95,13 +95,28 @@ export function sanitizePaymentToken(raw) {
   return value.split(/[?&#\s]/)[0].trim();
 }
 
-/** Lit token et merchantId depuis les paramètres, même si le prestataire a collé « ?merchantId=… » au jeton. */
+/** Valeur d'un paramètre collé au jeton par le prestataire (« token=LID-…?merchantId=… »). */
+function readFromRawToken(rawToken, name) {
+  const m = new RegExp(`[?&]${name}=([^&#\\s]+)`, 'i').exec(rawToken);
+  if (!m) return '';
+  try {
+    return decodeURIComponent(m[1]);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Lit token, merchantId et responsecode depuis les paramètres, même si le prestataire a collé « ?merchantId=… » au
+ * jeton. Le responsecode n'est pas interprété ici : il est transmis tel quel au backend, qui décide.
+ */
 export function readPaymentReturnParams(params) {
   const rawToken = params.get('token') || params.get('invoice_token') || params.get('invoiceToken') || '';
-  let merchantId = params.get('merchantId') || params.get('merchant_id') || '';
-  if (!merchantId) {
-    const m = /[?&]merchantId=([^&#\s]+)/i.exec(rawToken);
-    if (m) merchantId = decodeURIComponent(m[1]);
-  }
-  return { token: sanitizePaymentToken(rawToken), merchantId: `${merchantId}`.trim() };
+  const merchantId = params.get('merchantId') || params.get('merchant_id') || readFromRawToken(rawToken, 'merchantId');
+  const responseCode = params.get('responsecode') || params.get('responseCode') || readFromRawToken(rawToken, 'responsecode');
+  return {
+    token: sanitizePaymentToken(rawToken),
+    merchantId: `${merchantId}`.trim(),
+    responseCode: `${responseCode}`.trim(),
+  };
 }
