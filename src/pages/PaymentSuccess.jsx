@@ -166,6 +166,13 @@ export default function PaymentSuccess() {
       setState({ loading: false, ok: false, pending: true, message: 'Nous attendons la confirmation de votre paiement. Cette page se met à jour automatiquement, vous n’avez rien à faire.' });
       return;
     }
+    if (status === 'CANCELLED') {
+      // Annulation explicite signalee par Paiement Pro : la commande est annulee cote serveur, on ne propose plus de
+      // reprendre ce paiement (il serait encaisse sur une commande annulee puis rembourse).
+      try { window.localStorage.removeItem('lid_pending_payment'); } catch { /* sans incidence */ }
+      setState({ loading: false, ok: false, pending: false, cancelled: true, message: "Vous avez annulé le paiement : aucun prélèvement n'a été effectué et la commande a été annulée. Vous pouvez repasser commande quand vous le souhaitez." });
+      return;
+    }
     setState({ loading: false, ok: false, pending: false, message: 'Paiement non confirmé.' });
   }
 
@@ -190,6 +197,26 @@ export default function PaymentSuccess() {
             >
               Voir mes commandes
             </button>
+          </>
+        ) : state.cancelled ? (
+          <>
+            <XCircle className="mx-auto mb-4 text-red-600" size={48} />
+            <h1 className="text-xl font-bold text-neutral-900 dark:text-white">Paiement annulé</h1>
+            <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-2">{state.message}</p>
+            <div className="mt-6 flex gap-3">
+              <button
+                onClick={() => navigate('/')}
+                className="flex-1 py-3 rounded-xl bg-orange-500 text-white font-bold hover:bg-orange-600 transition-colors"
+              >
+                Repasser commande
+              </button>
+              <button
+                onClick={() => navigate('/profile?tab=orders')}
+                className="flex-1 py-3 rounded-xl border border-neutral-300 dark:border-neutral-700 text-neutral-900 dark:text-white font-bold hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
+              >
+                Mes commandes
+              </button>
+            </div>
           </>
         ) : state.ok ? (
           <>
