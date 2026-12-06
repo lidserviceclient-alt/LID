@@ -17,6 +17,7 @@ import { locateCurrentAddress } from '@/utils/geolocation';
 import { friendlyErrorMessage } from '@/utils/errorMessages';
 import { guessZoneCode, preselectableZone, readStoredZone, storeZone, useShippingZones, useZoneDetermination } from '@/services/shippingZoneService';
 import { ShippingBreakdown, ShippingZoneSelect, ZoneVerification } from '@/components/shipping/ShippingZone';
+import { useScrollLock } from '@/hooks/useScrollLock';
 
 const formatMoney = (value) => {
   const num = Number(value);
@@ -558,11 +559,16 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     }
   };
 
+  // Tant que la modale est ouverte, la page en arrière-plan ne défile pas (molette, tactile, clavier).
+  useScrollLock(isOpen);
+
   if (!isOpen) return null;
 
   const inputCls = "w-full px-4 py-3 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 transition-all text-sm";
   const labelCls = "block text-xs font-semibold text-neutral-500 dark:text-neutral-400 mb-1.5";
 
+  // data-lenis-prevent sur l'overlay : le smooth scroll global (Lenis, Layout.jsx) ignore la molette et le tactile
+  // au-dessus de la modale ; sans cela il fait défiler la page en arrière-plan au lieu du formulaire.
   return (
     <AnimatePresence>
       {isOpen && (
@@ -570,14 +576,15 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[200] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 md:p-6"
+          data-lenis-prevent=""
+          className="fixed inset-0 z-[200] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 md:p-6 overscroll-contain"
         >
           <motion.div
             initial={{ scale: 0.96, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.96, opacity: 0 }}
             transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-            className="relative w-full md:max-w-5xl bg-white dark:bg-neutral-950 rounded-2xl overflow-hidden flex flex-col md:flex-row shadow-2xl"
+            className="relative w-full md:max-w-5xl min-h-0 bg-white dark:bg-neutral-950 rounded-2xl overflow-hidden flex flex-col md:flex-row shadow-2xl"
             style={{ maxHeight: '92dvh' }}
           >
 
@@ -590,7 +597,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
             </div>
 
             {/* ── PANNEAU GAUCHE : RÉSUMÉ ── */}
-            <div className="hidden md:flex md:w-[340px] shrink-0 flex-col bg-neutral-50 dark:bg-neutral-900 border-r border-neutral-100 dark:border-neutral-800">
+            <div className="hidden md:flex md:w-[340px] shrink-0 min-h-0 flex-col overflow-y-auto overscroll-contain bg-neutral-50 dark:bg-neutral-900 border-r border-neutral-100 dark:border-neutral-800">
 
               {/* En-tête résumé */}
               <div className="px-7 pt-8 pb-5 border-b border-neutral-100 dark:border-neutral-800">
@@ -605,7 +612,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
               </div>
 
               {/* Articles */}
-              <div className="flex-1 overflow-y-auto px-7 py-5 space-y-4">
+              <div className="px-7 py-5 space-y-4">
                 {(isCartCheckout ? cartItems : [product]).map((item, i) => (
                   <div key={i} className="flex gap-3 items-center">
                     <div className="relative shrink-0 w-14 h-14 bg-white dark:bg-neutral-800 rounded-xl border border-neutral-100 dark:border-neutral-700 p-1.5">
@@ -671,7 +678,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
             </div>
 
             {/* ── PANNEAU DROIT : FORMULAIRE ── */}
-            <div className="flex-1 flex flex-col overflow-hidden">
+            <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
 
               {/* Header formulaire */}
               <div className="flex items-center justify-between px-5 md:px-8 py-4 md:py-5 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
@@ -694,8 +701,8 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                 </div>
               </div>
 
-              {/* Corps scrollable */}
-              <div className="flex-1 overflow-y-auto px-5 md:px-8 py-6">
+              {/* Corps scrollable : c'est lui qui défile (en-tête et colonne récapitulatif restent en place) */}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 md:px-8 py-6">
                 <AnimatePresence mode="wait">
 
                   {/* ── ÉTAPE 1 : INFOS ── */}
@@ -861,9 +868,11 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                         </div>
                       )}
 
-                      <button type="submit" className="w-full py-3.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-colors shadow-lg shadow-orange-500/25">
-                        Continuer <ArrowRight size={16} />
-                      </button>
+                      <div className="sticky bottom-0 z-10 -mx-5 md:-mx-8 px-5 md:px-8 py-3 bg-white dark:bg-neutral-950 border-t border-neutral-100 dark:border-neutral-800">
+                        <button type="submit" className="w-full py-3.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-colors shadow-lg shadow-orange-500/25">
+                          Continuer <ArrowRight size={16} />
+                        </button>
+                      </div>
                     </motion.form>
                   )}
 
@@ -921,7 +930,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                         </div>
                       )}
 
-                      <div className="space-y-3">
+                      <div className="sticky bottom-0 z-10 -mx-5 md:-mx-8 px-5 md:px-8 py-3 space-y-3 bg-white dark:bg-neutral-950 border-t border-neutral-100 dark:border-neutral-800">
                         <button type="submit" className="w-full py-3.5 bg-orange-500 hover:bg-orange-600 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-colors shadow-lg shadow-orange-500/25">
                           <Lock size={15} /> Payer {formatMoney(finalTotal)} FCFA
                         </button>
