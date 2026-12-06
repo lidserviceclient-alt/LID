@@ -162,9 +162,25 @@ export default function ProductManagement() {
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm("Êtes-vous sûr de vouloir supprimer ce produit ?")) {
+    if (!window.confirm("Retirer ce produit de la boutique ? Il ne sera plus visible des clients ; les commandes déjà passées sont conservées.")) {
+      return;
+    }
+    try {
       await deleteMyProduct(id);
+    } catch (error) {
+      const status = error?.response?.status;
+      const reason = status === 404
+        ? "Ce produit n'existe plus ou ne vous appartient pas."
+        : status === 401 || status === 403
+          ? "Votre session a expiré ou vous n'avez pas le droit de retirer ce produit. Reconnectez-vous."
+          : error?.response?.data?.message || "Une erreur est survenue.";
+      alert(`Impossible de retirer ce produit. ${reason}`);
+      return;
+    }
+    try {
       await refresh();
+    } catch (_error) {
+      alert("Le produit a été retiré, mais la liste n'a pas pu être actualisée. Rechargez la page.");
     }
   };
 
