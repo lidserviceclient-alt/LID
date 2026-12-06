@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '@/features/theme/theme-provider.jsx';
 import { cn } from '@/utils/cn';
@@ -38,6 +38,7 @@ export default function Header() {
   const navigate = useNavigate();
   const [scrolled, setScrolled] = useState(false);
   const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
+  const categoriesTriggerRef = useRef(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showOffer, setShowOffer] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -129,6 +130,17 @@ export default function Header() {
     return () => cancelAnimationFrame(frame);
   }, [location.pathname]);
 
+  // Un seul panneau à la fois : le menu catégories se ferme au changement de route
+  // (MegaMenu gère Échap et le clic extérieur) et le menu mobile aussi.
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  const closeMegaMenu = useCallback((options) => {
+    setIsMegaMenuOpen(false);
+    if (options?.restoreFocus) categoriesTriggerRef.current?.focus();
+  }, []);
+
   return (
     <>
       <header className="w-full sticky top-0 z-[100] font-sans pb-16 lg:pb-0">
@@ -192,7 +204,7 @@ export default function Header() {
 
                     {/* Search Bar - Centered & Wide */}
                     <div className="flex-1 min-w-0 max-w-2xl mx-auto transition-all duration-300">
-                        <SearchBar /> 
+                        <SearchBar suspended={isMegaMenuOpen} onFocusSearch={() => setIsMegaMenuOpen(false)} />
                     </div>
 
                     {/* Actions - Enhanced for "Complete E-commerce" */}
@@ -350,8 +362,15 @@ export default function Header() {
                 
                 {/* Left: Categories Trigger (Modern Pill) */}
                 <button 
-                    onClick={() => setIsMegaMenuOpen(!isMegaMenuOpen)}
+                    ref={categoriesTriggerRef}
+                    type="button"
+                    data-megamenu-trigger
+                    aria-haspopup="menu"
+                    aria-expanded={isMegaMenuOpen}
+                    aria-controls="megamenu-panel"
+                    onClick={() => setIsMegaMenuOpen((open) => !open)}
                     className={cn(
+                        "outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#6aa200]",
                         "flex items-center gap-3 px-6 py-2.5 rounded-full text-sm font-bold transition-all duration-300 transform active:scale-95",
                         isMegaMenuOpen 
                             ? "bg-[#6aa200] text-white shadow-lg shadow-[#6aa200]/30" 
@@ -419,7 +438,7 @@ export default function Header() {
         {/* =========================================
             MODALS
         ========================================= */}
-        <MegaMenu isOpen={isMegaMenuOpen} onClose={() => setIsMegaMenuOpen(false)} />
+        <MegaMenu isOpen={isMegaMenuOpen} onClose={closeMegaMenu} />
         
         <MobileMenu 
           isOpen={isMobileMenuOpen} 

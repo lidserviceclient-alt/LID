@@ -1,11 +1,11 @@
 import api from "./api";
 
-export async function getCatalogProductsPage(page = 0, size = 50, { q, category, sortKey } = {}) {
+export async function getCatalogProductsPage(page = 0, size = 50, { q, category, sortKey, signal } = {}) {
   const params = new URLSearchParams({ page: `${page}`, size: `${size}` });
   if (q !== null && q !== undefined && `${q}`.trim()) params.set("q", `${q}`.trim());
   if (category !== null && category !== undefined && `${category}`.trim()) params.set("category", `${category}`.trim());
   if (sortKey !== null && sortKey !== undefined && `${sortKey}`.trim()) params.set("sortKey", `${sortKey}`.trim());
-  const res = await api.get(`/api/v1/catalog/products?${params.toString()}`);
+  const res = await api.get(`/api/v1/catalog/products?${params.toString()}`, signal ? { signal } : undefined);
   return res?.data;
 }
 

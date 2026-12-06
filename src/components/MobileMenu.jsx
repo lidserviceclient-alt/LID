@@ -1,9 +1,8 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, User, ShoppingBag, Heart, Zap } from "lucide-react";
-import { buildCategoryTree } from "@/services/categoryService";
-import { useCatalogCategories } from "@/features/catalog/useCatalogCategories";
+import { useNavCategories } from "@/features/catalog/navCategories";
 import { groupCategoriesByUniverse } from "@/features/catalog/categoryGroups";
 import { useMenuVariant } from "@/features/catalog/useMenuVariant";
 import ListGridMobile from "./megamenu/mobile/ListGridMobile";
@@ -28,37 +27,17 @@ export default function MobileMenu({ isOpen, onClose, onOpenOffer, variant }) {
   const activeVariant = variant || liveVariant;
   const VariantComponent = VARIANT_COMPONENTS[activeVariant] || ListGridMobile;
 
-  const { data: remoteCategories = [], isLoading: isLoadingCategories, error } = useCatalogCategories();
+  const { menuCategories, isLoading: isLoadingCategories, error } = useNavCategories();
   const categoriesError = error?.message || "";
 
-  const menuCategories = useMemo(() => {
-    const tree = buildCategoryTree(remoteCategories);
-    return tree.map((root) => {
-      const subcategories = (root.children || [])
-        .map((child) => {
-          const items = (child.children || [])
-            .map((g) => ({
-              label: g?.nom,
-              slug: g?.slug || g?.id || ""
-            }))
-            .filter((g) => g.label && g.slug);
-          if (items.length === 0) return null;
-          return { title: child.nom, items };
-        })
-        .filter(Boolean)
-        .slice(0, 6);
-      return {
-        id: root.id,
-        slug: root.slug,
-        // Once the backend exposes a univers/group field on root categories,
-        // it flows through here and groupCategoriesByUniverse (categoryGroups.js)
-        // will prefer it automatically over the static CATEGORY_GROUPS mapping.
-        univers: root.univers || root.groupe || root.group,
-        label: root.nom,
-        subcategories,
-      };
-    });
-  }, [remoteCategories]);
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
 
   const groupedMenuCategories = useMemo(
     () => groupCategoriesByUniverse(menuCategories),
@@ -86,6 +65,9 @@ export default function MobileMenu({ isOpen, onClose, onOpenOffer, variant }) {
           {/* Sidebar */}
           <motion.div
             data-lenis-prevent
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu"
             initial="closed"
             animate="open"
             exit="closed"
@@ -97,6 +79,7 @@ export default function MobileMenu({ isOpen, onClose, onOpenOffer, variant }) {
               <h2 className="text-xl font-black tracking-tighter">MENU</h2>
               <button
                 onClick={onClose}
+                aria-label="Fermer le menu"
                 className="p-2 -mr-2 text-neutral-500 hover:text-neutral-900 dark:hover:text-white"
               >
                 <X size={24} />
@@ -155,9 +138,9 @@ export default function MobileMenu({ isOpen, onClose, onOpenOffer, variant }) {
             <div className="p-4">
               <h3 className="px-4 text-xs font-bold text-neutral-400 uppercase tracking-wider mb-2">Catégories</h3>
               {isLoadingCategories ? (
-                <div className="px-4 py-2 text-sm text-neutral-500 dark:text-neutral-400">Chargement...</div>
+                <div className="px-4 py-2 text-sm text-neutral-500 dark:text-neutral-400" role="status">Chargement…</div>
               ) : categoriesError ? (
-                <div className="px-4 py-2 text-sm text-red-600">{categoriesError}</div>
+                <div className="px-4 py-2 text-sm text-red-600" role="alert">Impossible de charger les catégories.</div>
               ) : menuCategories.length === 0 ? (
                 <div className="px-4 py-2 text-sm text-neutral-500 dark:text-neutral-400">Aucune catégorie.</div>
               ) : (
