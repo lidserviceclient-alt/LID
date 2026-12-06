@@ -6,6 +6,7 @@ import Select from "../ui/Select.jsx";
 import Modal from "../ui/Modal.jsx";
 import { backofficeApi } from "../../services/api.js";
 import { formatCurrency } from "./orderUtils.jsx";
+import useDebouncedValue from "../../hooks/useDebouncedValue.js";
 
 const EMPTY_FORM = { customerId: "", promoCode: "", lines: [{ productId: "", quantity: 1 }] };
 const EMPTY_QUOTE = { subTotal: 0, discountAmount: 0, total: 0, promoApplied: false, promoCode: "", promoMessage: "" };
@@ -21,18 +22,48 @@ export default function CreateOrderModal({ isOpen, onClose, onCreated }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
+  // Produits : recherche serveur (nom ou SKU), debounce 300 ms, réponses obsolètes annulées. `knownProducts` garde
+  // les produits déjà vus pour que les lignes choisies restent valorisées quand la recherche change.
+  const [productQuery, setProductQuery] = useState("");
+  const [knownProducts, setKnownProducts] = useState(() => new Map());
+  const debouncedProductQuery = useDebouncedValue(productQuery.trim(), 300);
+
   useEffect(() => {
-    if (!isOpen || (customers.length > 0 && products.length > 0)) return;
+    if (!isOpen || customers.length > 0) return;
     backofficeApi
-      .orderCreateBootstrap(0, 50, 0, 200)
-      .then((data) => {
-        setCustomers(Array.isArray(data?.customers) ? data.customers : []);
-        setProducts(Array.isArray(data?.products) ? data.products : []);
+      .orderCreateBootstrap(0, 50, 0, 1)
+      .then((data) => setCustomers(Array.isArray(data?.customers) ? data.customers : []))
+      .catch(() => {});
+  }, [isOpen, customers.length]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const controller = new AbortController();
+    backofficeApi
+      .products(0, 50, debouncedProductQuery, { signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        const list = Array.isArray(res?.content) ? res.content : [];
+        setProducts(list);
+        setKnownProducts((prev) => {
+          const next = new Map(prev);
+          list.forEach((p) => p?.id && next.set(p.id, p));
+          return next;
+        });
       })
       .catch(() => {});
-  }, [isOpen, customers.length, products.length]);
+    return () => controller.abort();
+  }, [isOpen, debouncedProductQuery]);
 
-  const productIndex = useMemo(() => new Map((products || []).filter((p) => p?.id).map((p) => [p.id, p])), [products]);
+  const productIndex = knownProducts;
+  const productOptions = useMemo(() => {
+    const byId = new Map((products || []).filter((p) => p?.id).map((p) => [p.id, p]));
+    (form.lines || []).forEach((l) => {
+      const picked = l.productId && knownProducts.get(l.productId);
+      if (picked && !byId.has(picked.id)) byId.set(picked.id, picked);
+    });
+    return Array.from(byId.values()).sort((a, b) => (a?.name || "").localeCompare(b?.name || ""));
+  }, [products, knownProducts, form.lines]);
 
   const lines = useMemo(
     () =>
@@ -153,6 +184,11 @@ export default function CreateOrderModal({ isOpen, onClose, onCreated }) {
                 Ajouter
               </Button>
             </div>
+            <Input
+              placeholder="Rechercher un produit (nom ou SKU)…"
+              value={productQuery}
+              onChange={(e) => setProductQuery(e.target.value)}
+            />
             <div className="space-y-3">
               {form.lines.map((line, idx) => {
                 const price = Number(productIndex.get(line.productId)?.price) || 0;
@@ -164,9 +200,7 @@ export default function CreateOrderModal({ isOpen, onClose, onCreated }) {
                         <p className="text-xs text-muted-foreground">Produit</p>
                         <Select value={line.productId} onChange={(e) => setLine(idx, { productId: e.target.value })}>
                           <option value="">Sélectionner…</option>
-                          {products
-                            .slice()
-                            .sort((a, b) => (a?.name || "").localeCompare(b?.name || ""))
+                          {productOptions
                             .map((p) => (
                               <option key={p.id} value={p.id}>
                                 {p.name} • {formatCurrency(p.price)}

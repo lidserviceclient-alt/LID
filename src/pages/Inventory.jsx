@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, Boxes, Plus, Search } from "lucide-react";
 import Card from "../components/ui/Card.jsx";
 import SectionHeader from "../components/ui/SectionHeader.jsx";
@@ -9,6 +9,7 @@ import Select from "../components/ui/Select.jsx";
 import Modal from "../components/ui/Modal.jsx";
 import { Table, THead, TRow, TCell } from "../components/ui/Table.jsx";
 import { backofficeApi } from "../services/api.js";
+import useDebouncedValue from "../hooks/useDebouncedValue.js";
 
 function formatDate(value) {
   if (!value) return "-";
@@ -79,11 +80,45 @@ export default function Inventory() {
   const [movementSaving, setMovementSaving] = useState(false);
   const [movementSubmitError, setMovementSubmitError] = useState("");
 
+  // Sélecteur de produit du modal : recherche serveur (nom/SKU) et non filtre local sur la page affichée.
+  const [modalProductQuery, setModalProductQuery] = useState("");
+  const [modalProducts, setModalProducts] = useState([]);
+  const [modalProductsLoading, setModalProductsLoading] = useState(false);
+  const [pickedProduct, setPickedProduct] = useState(null);
+  const debouncedModalQuery = useDebouncedValue(modalProductQuery.trim(), 300);
+
+  useEffect(() => {
+    if (!isMovementModalOpen) return undefined;
+    const controller = new AbortController();
+    setModalProductsLoading(true);
+    backofficeApi
+      .products(0, 20, debouncedModalQuery, { signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setModalProducts(Array.isArray(res?.content) ? res.content : []);
+        setModalProductsLoading(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setModalProductsLoading(false);
+      });
+    return () => controller.abort();
+  }, [isMovementModalOpen, debouncedModalQuery]);
+
+  const modalProductOptions = useMemo(() => {
+    const list = [...modalProducts];
+    if (pickedProduct && !list.some((p) => p?.id === pickedProduct.id)) list.unshift(pickedProduct);
+    return list.sort((a, b) => (a?.name || "").localeCompare(b?.name || ""));
+  }, [modalProducts, pickedProduct]);
+
   const selectedProduct = useMemo(() => {
     const productId = movementForm.productId;
     if (!productId) return null;
-    return (products || []).find((p) => p?.id === productId) || null;
-  }, [movementForm.productId, products]);
+    return (
+      (products || []).find((p) => p?.id === productId) ||
+      modalProducts.find((p) => p?.id === productId) ||
+      (pickedProduct?.id === productId ? pickedProduct : null)
+    );
+  }, [movementForm.productId, products, modalProducts, pickedProduct]);
 
   const selectedProductStock = useMemo(() => {
     if (!selectedProduct) return 0;
@@ -114,6 +149,8 @@ export default function Inventory() {
 
   function openMovementModal({ product, type } = {}) {
     const resolvedProduct = product || null;
+    setModalProductQuery("");
+    setPickedProduct(resolvedProduct);
     setMovementSubmitError("");
     setIsMovementModalOpen(true);
     setMovementForm((prev) => ({
@@ -133,30 +170,51 @@ export default function Inventory() {
     setMovementSubmitError("");
   }
 
+  const debouncedProductQuery = useDebouncedValue(productQuery.trim(), 300);
+  const lastProductQueryRef = useRef(debouncedProductQuery);
+  const inventorySeqRef = useRef(0);
+  const inventoryAbortRef = useRef(null);
+
   async function refreshInventoryCollection(nextMovementPage = movementPage, nextProductPage = productPage) {
+    inventoryAbortRef.current?.abort();
+    const controller = new AbortController();
+    inventoryAbortRef.current = controller;
+    const seq = ++inventorySeqRef.current;
     setProductsLoading(true);
     setMovementsLoading(true);
     setCategoriesError("");
     setProductsError("");
     setMovementsError("");
     try {
-      const data = await backofficeApi.inventoryCollection(nextProductPage, productPageSize, nextMovementPage, 20, skuQuery.trim(), typeFilter);
+      const data = await backofficeApi.inventoryCollection(nextProductPage, productPageSize, nextMovementPage, 20, skuQuery.trim(), typeFilter, debouncedProductQuery, { signal: controller.signal });
+      if (seq !== inventorySeqRef.current) return;
       setProductsPage(data?.productsPage || null);
       setProducts(Array.isArray(data?.productsPage?.content) ? data.productsPage.content : []);
       setCategories(Array.isArray(data?.categories) ? data.categories : []);
       setMovementsPage(data?.movementsPage || null);
     } catch (err) {
+      if (controller.signal.aborted || seq !== inventorySeqRef.current) return;
       const message = err?.message || "Impossible de charger les stocks.";
       setProductsError(message);
       setCategoriesError(message);
       setMovementsError(message);
     } finally {
-      setProductsLoading(false);
-      setMovementsLoading(false);
+      if (seq === inventorySeqRef.current) {
+        setProductsLoading(false);
+        setMovementsLoading(false);
+      }
     }
   }
 
   useEffect(() => {
+    // Recherche produit serveur (debounce 300 ms) : retour en page 1 quand elle change, sans appel intermédiaire.
+    if (lastProductQueryRef.current !== debouncedProductQuery) {
+      lastProductQueryRef.current = debouncedProductQuery;
+      if (productPage !== 0) {
+        setProductPage(0);
+        return;
+      }
+    }
     let cancelled = false;
     const timer = setTimeout(() => {
       if (!cancelled) {
@@ -167,8 +225,9 @@ export default function Inventory() {
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      inventoryAbortRef.current?.abort();
     };
-  }, [movementPage, productPage, skuQuery, typeFilter]);
+  }, [movementPage, productPage, skuQuery, typeFilter, debouncedProductQuery]);
 
   const categoryOptions = useMemo(() => {
     const list = Array.isArray(categories) ? categories : [];
@@ -183,7 +242,6 @@ export default function Inventory() {
   );
 
   const inventoryRows = useMemo(() => {
-    const q = productQuery.trim().toLowerCase();
     const thresholdValue = Number.isFinite(threshold) ? threshold : 10;
 
     return activeProducts
@@ -210,10 +268,7 @@ export default function Inventory() {
         };
       })
       .filter((p) => {
-        if (q) {
-          const hay = `${p.sku} ${p.name}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
+        // Recherche SKU/nom faite par le serveur (productsQuery) : la page reçue est déjà filtrée.
         if (categoryFilter && p.categoryId !== categoryFilter) return false;
         if (stockFilter === "LOW" && p.stockStatus !== "FAIBLE") return false;
         if (stockFilter === "OUT" && p.stockStatus !== "RUPTURE") return false;
@@ -226,7 +281,7 @@ export default function Inventory() {
         }
         return a.name.localeCompare(b.name);
       });
-  }, [activeProducts, productQuery, categoryFilter, stockFilter, threshold]);
+  }, [activeProducts, categoryFilter, stockFilter, threshold]);
 
   const inventoryKpis = useMemo(() => {
     const thresholdValue = Number.isFinite(threshold) ? threshold : 10;
@@ -781,25 +836,29 @@ export default function Inventory() {
           <div className="space-y-4">
             <div className="space-y-2">
               <p className="text-sm font-medium">Produit</p>
+              <Input
+                placeholder="Rechercher un produit (nom ou SKU)…"
+                value={modalProductQuery}
+                onChange={(e) => setModalProductQuery(e.target.value)}
+              />
               <Select
                 value={movementForm.productId}
                 onChange={(e) => {
                   const id = e.target.value;
-                  const p = (products || []).find((x) => x?.id === id) || null;
+                  const p = modalProductOptions.find((x) => x?.id === id) || null;
+                  setPickedProduct(p);
                   setMovementForm((prev) => ({ ...prev, productId: id, sku: p ? getSku(p) : prev.sku }));
                 }}
               >
                 <option value="">Sélectionner…</option>
-                {(products || [])
-                  .slice()
-                  .sort((a, b) => (a?.name || "").localeCompare(b?.name || ""))
+                {modalProductOptions
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} • {getSku(p)}
                     </option>
                   ))}
               </Select>
-              {productsLoading ? <p className="text-xs text-muted-foreground">Chargement produits…</p> : null}
+              {modalProductsLoading ? <p className="text-xs text-muted-foreground">Chargement produits…</p> : null}
             </div>
 
             <div className="grid grid-cols-2 gap-3">

@@ -57,6 +57,10 @@ export default function GlobalSearchModal({ isOpen, onClose, shortcuts }) {
   const [ordersError, setOrdersError] = useState("");
   const [orders, setOrders] = useState([]);
 
+  // Produits : recherche serveur (nom ou SKU) et non filtre local sur un cache des 200 premiers produits.
+  const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+
   const minCharsReached = useMemo(() => `${query}`.trim().length >= 3, [query]);
   const isRegex = useMemo(() => isRegexQuery(query), [query]);
 
@@ -79,13 +83,13 @@ export default function GlobalSearchModal({ isOpen, onClose, shortcuts }) {
 
   const ensureCache = async () => {
     if (cacheLoading) return;
-    if (cache.products.length || cache.customers.length || cache.users.length) return;
+    if (cache.customers.length || cache.users.length) return;
     setCacheLoading(true);
     setCacheError("");
     try {
       const data = await backofficeApi.searchBootstrap({
         productsPage: 0,
-        productsSize: 200,
+        productsSize: 1,
         customersPage: 0,
         customersSize: 200,
         usersPage: 0,
@@ -143,6 +147,33 @@ export default function GlobalSearchModal({ isOpen, onClose, shortcuts }) {
     };
   }, [activeTypes, isOpen, minCharsReached, query]);
 
+  useEffect(() => {
+    const q = `${query || ""}`.trim();
+    if (!isOpen || !q || !minCharsReached || isRegex || !activeTypes.includes("products")) {
+      setProducts([]);
+      setProductsLoading(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setProductsLoading(true);
+    const t = setTimeout(() => {
+      backofficeApi
+        .products(0, 50, q, { signal: controller.signal })
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          setProducts(safeList(res));
+          setProductsLoading(false);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setProductsLoading(false);
+        });
+    }, 300);
+    return () => {
+      controller.abort();
+      clearTimeout(t);
+    };
+  }, [activeTypes, isOpen, isRegex, minCharsReached, query]);
+
   const navResults = useMemo(() => {
     if (!activeTypes.includes("nav")) return [];
     const q = `${query || ""}`.trim();
@@ -177,7 +208,7 @@ export default function GlobalSearchModal({ isOpen, onClose, shortcuts }) {
     }
 
     if (activeTypes.includes("products")) {
-      for (const p of cache.products || []) {
+      for (const p of products || []) {
         const hay = buildHaystack(p);
         const score = matchScore(q, hay);
         if (score > 0) {
@@ -228,7 +259,7 @@ export default function GlobalSearchModal({ isOpen, onClose, shortcuts }) {
     }
 
     return results.sort((a, b) => b.score - a.score);
-  }, [activeTypes, cache.customers, cache.products, cache.users, minCharsReached, orders, query]);
+  }, [activeTypes, cache.customers, cache.users, minCharsReached, orders, products, query]);
 
   const mergedResults = useMemo(() => {
     const list = [];
@@ -359,7 +390,7 @@ export default function GlobalSearchModal({ isOpen, onClose, shortcuts }) {
         )}
 
         <div className="border rounded-xl overflow-hidden">
-          {cacheLoading || ordersLoading ? (
+          {cacheLoading || ordersLoading || productsLoading ? (
             <div className="p-4 text-sm text-muted-foreground">Chargement…</div>
           ) : mergedResults.length === 0 ? (
             <div className="p-4 text-sm text-muted-foreground">Aucun résultat.</div>

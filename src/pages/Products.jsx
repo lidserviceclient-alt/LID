@@ -14,6 +14,7 @@ import { Table, THead, TRow, TCell } from "../components/ui/Table.jsx";
 import BulkProductImportModal from "../components/products/BulkProductImportModal.jsx";
 import { backofficeApi } from "../services/api.js";
 import { LogisticsModeBadge, ProductLogisticsModeSection } from "../components/logistics/LogisticsMode.jsx";
+import useDebouncedValue from "../hooks/useDebouncedValue.js";
 import { isDuplicateUploadItem, emptyUploadMessage, skippedUploadNotice } from "../utils/uploadResult.js";
 
 const formatCurrency = (value) => {
@@ -107,24 +108,45 @@ export default function Products() {
   const secondaryImagesInputRef = useRef(null);
   const [imageUploading, setImageUploading] = useState(false);
 
+  // Recherche nom/SKU côté serveur : debounce 300 ms, retour en page 1 quand elle change, réponses obsolètes ignorées.
+  const debouncedSearch = useDebouncedValue(searchQuery.trim(), 300);
+  const lastSearchRef = useRef(debouncedSearch);
+  const requestSeqRef = useRef(0);
+  const abortRef = useRef(null);
+
   const reload = async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError("");
     try {
-      const data = await backofficeApi.productCollection(page, pageSize, statusFilter);
+      const data = await backofficeApi.productCollection(page, pageSize, statusFilter, debouncedSearch, { signal: controller.signal });
+      if (seq !== requestSeqRef.current) return;
       setCategories(Array.isArray(data?.categories) ? data.categories : []);
       setProductsPage(data?.productsPage || null);
       setProducts(Array.isArray(data?.productsPage?.content) ? data.productsPage.content : []);
     } catch (e) {
+      if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       setError(e?.message || "Impossible de charger les produits.");
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
+    if (lastSearchRef.current !== debouncedSearch) {
+      lastSearchRef.current = debouncedSearch;
+      setSelectedIds(new Set());
+      if (page !== 0) {
+        setPage(0); // le changement de page relance cet effet : un seul appel, sur la page 1
+        return;
+      }
+    }
     reload();
-  }, [page, statusFilter]);
+    return () => abortRef.current?.abort();
+  }, [page, statusFilter, debouncedSearch]);
 
   const hasActiveAdvancedFilters = useMemo(() => {
     const f = advancedFilters || DEFAULT_ADVANCED_FILTERS;
@@ -172,19 +194,11 @@ export default function Products() {
     const threshold = parseMaybeNumber(f.lowStockThreshold) ?? 10;
 
     const result = products.filter((product) => {
-      const name = `${product?.name || ""}`.toLowerCase();
-      const sku = `${product?.sku || ""}`.toLowerCase();
-      const id = `${product?.id || ""}`.toLowerCase();
-
-      const matchesSearch = 
-        name.includes(searchQuery.toLowerCase()) ||
-        sku.includes(searchQuery.toLowerCase()) ||
-        id.includes(searchQuery.toLowerCase());
-      
+      // La recherche nom/SKU est faite par le serveur (paramètre q) : la page reçue est déjà filtrée.
       const matchesCategory = !categoryFilter || product.categoryId === categoryFilter;
       const matchesStatus = !statusFilter || product.status === statusFilter;
 
-      if (!(matchesSearch && matchesCategory && matchesStatus)) return false;
+      if (!(matchesCategory && matchesStatus)) return false;
 
       const priceRaw = Number(product?.price);
       const price = Number.isFinite(priceRaw) ? priceRaw : 0;
@@ -224,7 +238,7 @@ export default function Products() {
       default:
         return result;
     }
-  }, [products, searchQuery, categoryFilter, statusFilter, advancedFilters]);
+  }, [products, categoryFilter, statusFilter, advancedFilters]);
 
   const visibleIds = useMemo(() => filteredProducts.map((p) => p.id), [filteredProducts]);
   const allVisibleSelected = useMemo(() => {

@@ -815,14 +815,17 @@ export const backofficeApi = {
     const params = new URLSearchParams({ customersPage, customersSize, productsPage, productsSize });
     return request(`/api/v1/backoffice/orders/create-bootstrap?${params.toString()}`);
   },
-  products: (page = 0, size = 20) => {
+  // q : recherche serveur (nom ou SKU, insensible à la casse) ; signal : annule la requête devenue obsolète.
+  products: (page = 0, size = 20, q = "", { signal } = {}) => {
     const params = new URLSearchParams({ page, size });
-    return request(`/api/v1/backoffice/products?${params.toString()}`);
+    if (`${q || ""}`.trim()) params.set("q", `${q}`.trim());
+    return request(`/api/v1/backoffice/products?${params.toString()}`, signal ? { signal } : undefined);
   },
-  productCollection: (page = 0, size = 20, status = "") => {
+  productCollection: (page = 0, size = 20, status = "", q = "", { signal } = {}) => {
     const params = new URLSearchParams({ page, size });
     if (status) params.set("status", status);
-    return request(`/api/v1/backoffice/products/collection?${params.toString()}`);
+    if (`${q || ""}`.trim()) params.set("q", `${q}`.trim());
+    return request(`/api/v1/backoffice/products/collection?${params.toString()}`, signal ? { signal } : undefined);
   },
   stockMovements: (page = 0, size = 20, sku = "", type = "") => {
     const params = new URLSearchParams({ page, size });
@@ -835,11 +838,12 @@ export const backofficeApi = {
       method: "POST",
       body: JSON.stringify(payload)
     }),
-  inventoryCollection: (productsPage = 0, productsSize = 20, movementsPage = 0, movementsSize = 20, sku = "", type = "") => {
+  inventoryCollection: (productsPage = 0, productsSize = 20, movementsPage = 0, movementsSize = 20, sku = "", type = "", productsQuery = "", { signal } = {}) => {
     const params = new URLSearchParams({ productsPage, productsSize, movementsPage, movementsSize });
     if (sku) params.set("sku", sku);
     if (type) params.set("type", type);
-    return request(`/api/v1/backoffice/stocks/collection?${params.toString()}`);
+    if (`${productsQuery || ""}`.trim()) params.set("productsQuery", `${productsQuery}`.trim());
+    return request(`/api/v1/backoffice/stocks/collection?${params.toString()}`, signal ? { signal } : undefined);
   },
   createProduct: (payload) =>
     request("/api/v1/backoffice/products", {
