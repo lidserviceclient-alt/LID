@@ -18,6 +18,7 @@ const Seller = lazy(() => import('./pages/Seller.jsx'))
 const BackofficeSeller = lazy(() => import('./pages/backofficeSeller/index'))
 const BackofficeDashboard = lazy(() => import('./pages/backofficeSeller/Dashboard'))
 const BackofficeProducts = lazy(() => import('./pages/backofficeSeller/ProductManagement'))
+const BackofficeStock = lazy(() => import('./pages/backofficeSeller/Stock'))
 const BackofficeMedia = lazy(() => import('./pages/backofficeSeller/Media'))
 const BackofficeOrders = lazy(() => import('./pages/backofficeSeller/Orders'))
 const BackofficeInvoices = lazy(() => import('./pages/backofficeSeller/Invoices'))
@@ -75,6 +76,7 @@ function App() {
           >
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="products" element={<BackofficeProducts />} />
+            <Route path="stock" element={<BackofficeStock />} />
             <Route path="media" element={<BackofficeMedia />} />
             <Route path="categories" element={<BackofficeCategories />} />
             <Route path="dashboard" element={<BackofficeDashboard />} />
