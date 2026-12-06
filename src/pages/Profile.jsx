@@ -1,5 +1,5 @@
 import PageSEO from "@/components/PageSEO";
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { Fragment, useState, useEffect, useMemo, useCallback } from 'react';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { motion as Motion } from 'framer-motion';
 import { 
@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { cn } from '@/utils/cn';
+import { canOpenShop, getAccountMenu } from '@/config/navigation';
+import { useLogout } from '@/features/navigation/useLogout';
 import { toast } from 'sonner';
 import { logout, getCurrentUserPayload, updateUserProfile } from '@/services/authService.js';
 import { 
@@ -625,10 +627,7 @@ export default function Profile() {
   const requestedTab = searchParams.get('tab');
   const activeTab = PROFILE_TABS.includes(requestedTab) ? requestedTab : 'overview';
   const tokenPayload = getCurrentUserPayload();
-  // Les comptes d'équipe (admin, livreur) ne peuvent pas devenir vendeurs (l'API refuse l'upgrade) : pas de lien « Ma boutique ».
-  const canOpenShop = !(Array.isArray(tokenPayload?.roles) ? tokenPayload.roles : [])
-    .map((r) => `${r || ''}`.replace(/^ROLE_/, '').trim().toUpperCase())
-    .some((r) => ['ADMIN', 'SUPER_ADMIN', 'LIVREUR'].includes(r));
+  const accountMenu = getAccountMenu({ isAuthenticated: true, shopAccess: canOpenShop(tokenPayload) });
   const { wishlistItems } = useWishlist();
   const customerSession = useCustomerSession();
   const localWishlistCount = wishlistItems.length;
@@ -749,11 +748,8 @@ export default function Profile() {
     };
   }, [localWishlistCount, profileCollection]);
 
-  const handleLogout = async () => {
-    await logout();
-    // replace : « retour » ne ramene pas sur /profile (protegee), qui renverrait aussitot vers /login.
-    navigate('/', { replace: true });
-  };
+  // replace : « retour » ne ramene pas sur /profile (protegee), qui renverrait aussitot vers /login.
+  const handleLogout = useLogout();
 
   const displayName = useMemo(() => {
     const firstName =
@@ -935,46 +931,25 @@ export default function Profile() {
           {/* Sidebar Navigation */}
           <div className="w-full lg:w-64 flex-shrink-0">
             <div className="bg-white dark:bg-neutral-900 rounded-2xl shadow-sm border border-neutral-100 dark:border-neutral-800 p-2 space-y-1 sticky top-32">
-              <SidebarItem 
-                icon={User} 
-                label="Vue d'ensemble" 
-                active={activeTab === 'overview'} 
-                onClick={() => setActiveTab('overview')} 
-              />
-              <SidebarItem 
-                icon={Package} 
-                label="Commandes" 
-                active={activeTab === 'orders'} 
-                onClick={() => setActiveTab('orders')} 
-              />
-              <Link to="/wishlist">
-                <SidebarItem icon={Heart} label="Mes Favoris" active={false} onClick={() => {}} />
-              </Link>
-              <SidebarItem 
-                icon={MapPin} 
-                label="Adresses" 
-                active={activeTab === 'addresses'} 
-                onClick={() => setActiveTab('addresses')} 
-              />
-              {canOpenShop ? (
-                <Link to="/sel-off">
-                  <SidebarItem icon={Store} label="Ma boutique" active={false} onClick={() => {}} />
-                </Link>
-              ) : null}
-              <div className="my-2 border-t border-neutral-100 dark:border-neutral-800" />
-              <SidebarItem 
-                icon={Settings} 
-                label="Paramètres" 
-                active={activeTab === 'settings'} 
-                onClick={() => setActiveTab('settings')} 
-              />
-              <SidebarItem 
-                icon={LogOut} 
-                label="Déconnexion" 
-                active={false} 
-                danger 
-                onClick={handleLogout} 
-              />
+              {accountMenu.map((item) => {
+                const isTab = Boolean(item.tab);
+                const entry = (
+                  <SidebarItem
+                    key={item.id}
+                    icon={item.icon}
+                    label={item.label}
+                    active={isTab && activeTab === item.tab}
+                    danger={item.danger}
+                    onClick={isTab ? () => setActiveTab(item.tab) : item.action === 'logout' ? handleLogout : () => {}}
+                  />
+                );
+                return (
+                  <Fragment key={item.id}>
+                    {item.id === 'settings' ? <div className="my-2 border-t border-neutral-100 dark:border-neutral-800" /> : null}
+                    {item.path && !isTab ? <Link to={item.path}>{entry}</Link> : entry}
+                  </Fragment>
+                );
+              })}
             </div>
           </div>
 

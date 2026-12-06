@@ -9,6 +9,7 @@ import {
   Globe
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { SUPPORT_NAV, LEGAL_NAV, LOCALE } from '@/config/navigation';
 import { toast } from 'sonner';
 import Logo from '../Logo';
 import { subscribeNewsletter } from '../../services/newsletterService';
@@ -85,19 +86,8 @@ export default function Footer() {
 
   const links = {
     collections: collectionsLinks,
-    aide: [
-       { name: "Centre d'aide", path: "/help" },
-       { name: "Livraisons", path: "/delivery" },
-       { name: "Retours", path: "/returns" },
-       { name: "Contact", path: "/contact" },
-       { name: "Suivi de commande", path: "/tracking" },
-     ],
-    legal: [
-      { name: "Confidentialité", path: "/privacy" },
-      { name: "CGV", path: "/terms" },
-      { name: "CGU", path: "/cgu" },
-      { name: "Cookies", path: "/privacy#cookies" },
-    ],
+    aide: SUPPORT_NAV.map(({ label, path }) => ({ name: label, path })),
+    legal: LEGAL_NAV.map(({ label, path }) => ({ name: label, path })),
   };
 
   const handleSubscribe = async () => {
@@ -341,7 +331,7 @@ export default function Footer() {
                className="flex items-center gap-2 hover:text-white transition-colors"
              >
                <Globe size={16} />
-               <span>FR (FCFA)</span>
+               <span>{LOCALE.footerLabel}</span>
              </motion.button>
           </div>
         </motion.div>

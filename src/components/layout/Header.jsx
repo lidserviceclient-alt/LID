@@ -21,6 +21,11 @@ import { useFlashSaleProduct } from '@/features/flashSale/useFlashSaleProduct.js
 import { useLatestCatalogProducts } from '@/features/catalog/useLatestCatalogProducts.js'
 import { useCustomerSession } from '@/features/customerSession/CustomerSessionContext.jsx';
 import { useAuthPayload } from '@/hooks/useAuthPayload.js';
+import { useWishlist } from '@/features/wishlist/WishlistContext.jsx';
+import {
+  MAIN_NAV, UTILITY_NAV, CATEGORIES_LABEL, FLASH_SALE_LABEL, LOCALE, NOTIFICATIONS,
+  getAccountEntry, getOrdersEntry,
+} from '@/config/navigation.js';
 
 
 const normalizeFirstName = (value) => {
@@ -40,6 +45,8 @@ export default function Header() {
   const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
   const categoriesTriggerRef = useRef(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const mobileMenuTriggerRef = useRef(null);
+  const { wishlistItems } = useWishlist();
   const [showOffer, setShowOffer] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -112,6 +119,8 @@ export default function Header() {
 
   const avatarUrl = userProfile?.avatarUrl || tokenPayload?.avatarUrl || '';
   const isAuthenticated = Boolean(tokenPayload?.sub);
+  const accountEntry = getAccountEntry(isAuthenticated);
+  const ordersEntry = getOrdersEntry(isAuthenticated);
   const supportEmail = appConfig?.contactEmail || 'support@lid.com'
   const supportPhone = appConfig?.contactPhone || '+225 07 34 342 324'
   const supportPhoneHref = `tel:${supportPhone.replace(/[^\d+]/g, '')}`
@@ -164,16 +173,15 @@ export default function Header() {
 <span className="opacity-80">La livraison comprend différentes modalités.</span>
               </div>
               <div className="flex items-center gap-6">
-                  <Link to="/tracking" className="hover:text-[#6aa200] transition-colors flex items-center gap-1">
-                      Suivre ma commande
-                  </Link>
-                  <Link to="/help" className="hover:text-[#6aa200] transition-colors flex items-center gap-1">
-                      <HelpCircle size={13} /> Aide
-                  </Link>
+                  {UTILITY_NAV.map((item) => (
+                    <Link key={item.id} to={item.path} className="hover:text-[#6aa200] transition-colors flex items-center gap-1">
+                        {item.id === 'help' ? <HelpCircle size={13} /> : null}{item.label}
+                    </Link>
+                  ))}
                   <div className="w-px h-3 bg-neutral-700"></div>
                   <div className="flex items-center gap-4">
-                      <span className="cursor-pointer hover:text-[#6aa200] transition-colors font-bold">FR</span>
-                      <span className="cursor-pointer hover:text-[#6aa200] transition-colors font-bold">CFA</span>
+                      <span className="cursor-pointer hover:text-[#6aa200] transition-colors font-bold">{LOCALE.language}</span>
+                      <span className="cursor-pointer hover:text-[#6aa200] transition-colors font-bold">{LOCALE.currency}</span>
                   </div>
                   <button 
                     onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
@@ -211,7 +219,7 @@ export default function Header() {
                     <div className="flex items-center gap-3 xl:gap-8 flex-shrink-0">
                         
                         {/* Account - Detailed */}
-                        <Link to={isAuthenticated ? "/profile" : "/login"} className="flex items-center gap-3 group">
+                        <Link to={accountEntry.path} className="flex items-center gap-3 group">
                             <div className="p-2.5 rounded-full bg-neutral-50 dark:bg-neutral-900 group-hover:bg-[#6aa200]/10 transition-colors">
                                 {isAuthenticated ? (
                                     <Avatar src={avatarUrl} name={displayName} className="w-[22px] h-[22px]" textClassName="text-[9px]" />
@@ -221,21 +229,21 @@ export default function Header() {
                             </div>
                             <div className="hidden xl:flex flex-col items-start leading-none gap-1">
                                 <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">
-                                    {isAuthenticated ? 'Bon retour,' : 'Bonjour, Identifiez-vous'}
+                                    {accountEntry.hint}
                                 </span>
                                 <span className="text-sm font-bold text-neutral-900 dark:text-white group-hover:text-[#6aa200] transition-colors">
-                                    {isAuthenticated ? displayName : 'Mon Compte'}
+                                    {isAuthenticated ? displayName : accountEntry.label}
                                 </span>
                             </div>
                         </Link>
 
-                        <Link to={isAuthenticated ? "/profile?tab=orders" : "/tracking"} className="flex items-center gap-3 group">
+                        <Link to={ordersEntry.path} className="flex items-center gap-3 group">
                             <div className="p-2.5 rounded-full bg-neutral-50 dark:bg-neutral-900 group-hover:bg-[#6aa200]/10 transition-colors">
                                 <Package size={22} strokeWidth={1.5} className="text-neutral-700 dark:text-neutral-300 group-hover:text-[#6aa200] transition-colors" />
                             </div>
                             <div className="hidden xl:flex flex-col items-start leading-none gap-1">
-                                <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">Mes</span>
-                                <span className="text-sm font-bold text-neutral-900 dark:text-white group-hover:text-[#6aa200] transition-colors">Commandes</span>
+                                <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">{ordersEntry.eyebrow}</span>
+                                <span className="text-sm font-bold text-neutral-900 dark:text-white group-hover:text-[#6aa200] transition-colors">{ordersEntry.title}</span>
                             </div>
                         </Link>
 
@@ -252,8 +260,8 @@ export default function Header() {
                                 ) : null}
                             </div>
                             <div className="hidden xl:flex flex-col items-start leading-none gap-1">
-                                <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">Nouveautés</span>
-                                <span className="text-sm font-bold text-neutral-900 dark:text-white group-hover:text-[#6aa200] transition-colors">Produits</span>
+                                <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-medium">{NOTIFICATIONS.eyebrow}</span>
+                                <span className="text-sm font-bold text-neutral-900 dark:text-white group-hover:text-[#6aa200] transition-colors">{NOTIFICATIONS.title}</span>
                             </div>
                         </button>
 
@@ -285,7 +293,7 @@ export default function Header() {
                     <div className="pointer-events-auto w-full bg-white/80 dark:bg-neutral-900/80 backdrop-blur-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-neutral-200/50 dark:border-neutral-800/50 rounded-[2rem] p-1.5 pr-2 flex items-center justify-between transition-all duration-300">
                         
                         {/* User Pill (Left) */}
-                        <Link to={isAuthenticated ? "/profile" : "/login"} className="flex items-center gap-3 bg-white/50 dark:bg-neutral-800/50 rounded-full p-1 pr-5 border border-white/20 shadow-sm transition-transform active:scale-95">
+                        <Link to={accountEntry.path} className="flex items-center gap-3 bg-white/50 dark:bg-neutral-800/50 rounded-full p-1 pr-5 border border-white/20 shadow-sm transition-transform active:scale-95">
                             <div className="w-10 h-10 rounded-full border-2 border-white dark:border-neutral-950 overflow-hidden shadow-sm flex items-center justify-center bg-neutral-100 dark:bg-neutral-800">
                                 {isAuthenticated ? (
                                     <Avatar src={avatarUrl} name={displayName} className="w-full h-full" textClassName="text-xs" />
@@ -294,9 +302,9 @@ export default function Header() {
                                 )}
                             </div>
                             <div className="flex flex-col leading-none">
-                                <span className="text-[9px] font-bold text-neutral-400 uppercase tracking-wider mb-0.5">Compte</span>
+                                <span className={cn("text-[9px] font-bold text-neutral-400 mb-0.5 whitespace-nowrap", isAuthenticated ? "uppercase tracking-wider" : "tracking-tight")}>{isAuthenticated ? accountEntry.label : accountEntry.hint}</span>
                                 <span className="text-xs font-black text-neutral-800 dark:text-neutral-100">
-                                    {isAuthenticated ? displayName : 'Se connecter'}
+                                    {isAuthenticated ? displayName : accountEntry.label}
                                 </span>
                             </div>
                         </Link>
@@ -304,8 +312,12 @@ export default function Header() {
                         {/* Action Pills (Right) */}
                         <div className="flex items-center gap-2">
                             <button
+                                ref={mobileMenuTriggerRef}
                                 onClick={() => setIsMobileMenuOpen(true)}
                                 aria-label="Ouvrir le menu"
+                                aria-haspopup="dialog"
+                                aria-expanded={isMobileMenuOpen}
+                                aria-controls="mobile-menu-panel"
                                 className="w-11 h-11 rounded-full bg-white dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300 shadow-sm border border-neutral-100 dark:border-neutral-700 active:scale-90 transition-all"
                             >
                                 <MenuIcon size={20} strokeWidth={2} />
@@ -313,6 +325,7 @@ export default function Header() {
 
                             <button
                                 onClick={openNotifications}
+                                aria-label={NOTIFICATIONS.label}
                                 className="w-11 h-11 rounded-full bg-white dark:bg-neutral-800 flex items-center justify-center text-neutral-600 dark:text-neutral-300 shadow-sm border border-neutral-100 dark:border-neutral-700 relative active:scale-90 transition-all"
                             >
                                 <Bell size={20} strokeWidth={2} />
@@ -378,7 +391,7 @@ export default function Header() {
                     )}
                 >
                     <AlignLeft size={18} />
-                    <span>Nos Catégories</span>
+                    <span>{CATEGORIES_LABEL}</span>
                     <ChevronDown size={14} className={cn("transition-transform ml-1", isMegaMenuOpen && "rotate-180")} />
                 </button>
 
@@ -387,12 +400,7 @@ export default function Header() {
                         { label: 'Partenaires', path: '/sellers' }, 
                        */}
                 <nav className="flex items-center gap-10">
-                    {[
-                      { label: 'Accueil', path: '/' },
-                      { label: 'Partenaires', path: '/sellers' }, 
-                      { label: 'Catalogues', path: '/shop' },
-                      { label: 'Blog', path: '/blog' },
-                    ].map((link) => {
+                    {MAIN_NAV.map((link) => {
                         const isActive = location.pathname === link.path;
                         return (
                             <Link 
@@ -427,7 +435,7 @@ export default function Header() {
                         <div className="w-8 h-8 rounded-full gold-bg text-white flex items-center justify-center shadow-md group-hover:scale-110 transition-transform duration-300">
                             <Zap size={14} fill="currentColor" />
                         </div>
-                        <span className="text-xs font-bold gold-text uppercase tracking-wide">Ventes Flash</span>
+                        <span className="text-xs font-bold gold-text uppercase tracking-wide">{FLASH_SALE_LABEL}</span>
                     </button>
                   ) : null}
                 </div>
@@ -443,6 +451,20 @@ export default function Header() {
         <MobileMenu 
           isOpen={isMobileMenuOpen} 
           onClose={() => setIsMobileMenuOpen(false)} 
+          returnFocusRef={mobileMenuTriggerRef}
+          badges={{ cart: cartCount, wishlist: wishlistItems.length, notifications: notifUnreadCount }}
+          onOpenNotifications={() => {
+            setIsMobileMenuOpen(false);
+            openNotifications();
+          }}
+          onOpenCart={() => {
+            setIsMobileMenuOpen(false);
+            setIsCartOpen(true);
+          }}
+          isAuthenticated={isAuthenticated}
+          displayName={displayName}
+          avatarUrl={avatarUrl}
+          tokenPayload={tokenPayload}
           onOpenOffer={
             hasFlashSale
               ? () => {
