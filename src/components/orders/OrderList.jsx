@@ -1,11 +1,8 @@
-import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ShoppingBag } from "lucide-react";
 import OrderCard from "@/components/orders/OrderCard";
 import { cn } from "@/utils/cn";
-import { ORDER_FILTERS, matchesOrderFilter } from "@/utils/orderStatus";
-
-const PAGE_SIZE = 10;
+import { ORDER_FILTERS } from "@/utils/orderStatus";
 
 export function OrderCardSkeleton() {
   const bar = "animate-pulse rounded-lg bg-neutral-200/80 dark:bg-neutral-800";
@@ -47,21 +44,28 @@ export function OrdersEmptyState({ title = "Vous n'avez pas encore passé de com
   );
 }
 
-/** « Mes commandes » : filtres avec compteurs, cartes, « Voir plus ». */
-export default function OrderList({ orders, loading, onCancel, onReceipt, busyAction }) {
-  const [filter, setFilter] = useState("all");
-  const [visible, setVisible] = useState(PAGE_SIZE);
-
-  const counts = useMemo(() => {
-    const result = {};
-    ORDER_FILTERS.forEach((f) => {
-      result[f.key] = orders.filter((o) => matchesOrderFilter(o.statusCode, f.key)).length;
-    });
-    return result;
-  }, [orders]);
-
-  const filtered = useMemo(() => orders.filter((o) => matchesOrderFilter(o.statusCode, filter)), [orders, filter]);
-  const shown = filtered.slice(0, visible);
+/**
+ * « Mes commandes » : filtres avec compteurs (serveur), cartes, « Voir plus » (page suivante demandée à l'API).
+ * Les filtres et la pagination sont gérés côté serveur : `orders` ne contient que les pages déjà chargées.
+ */
+export default function OrderList({
+  orders,
+  counts,
+  filter = "all",
+  onFilterChange,
+  loading,
+  refreshing = false,
+  error = false,
+  onRetry,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
+  total = 0,
+  onCancel,
+  onReceipt,
+  busyAction,
+}) {
+  const remaining = Math.max(0, total - orders.length);
 
   return (
     <div className="space-y-5">
@@ -75,15 +79,13 @@ export default function OrderList({ orders, loading, onCancel, onReceipt, busyAc
       <div role="group" aria-label="Filtrer les commandes" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
         {ORDER_FILTERS.map((f) => {
           const active = filter === f.key;
+          const count = counts?.[f.key];
           return (
             <button
               key={f.key}
               type="button"
               aria-pressed={active}
-              onClick={() => {
-                setFilter(f.key);
-                setVisible(PAGE_SIZE);
-              }}
+              onClick={() => onFilterChange?.(f.key)}
               className={cn(
                 "inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6aa200]/40",
                 active
@@ -92,9 +94,9 @@ export default function OrderList({ orders, loading, onCancel, onReceipt, busyAc
               )}
             >
               {f.label}
-              {!loading && (
+              {Number.isFinite(count) && (
                 <span className={cn("rounded-full px-1.5 text-xs", active ? "bg-white/20" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300")}>
-                  {counts[f.key]}
+                  {count}
                 </span>
               )}
             </button>
@@ -102,40 +104,57 @@ export default function OrderList({ orders, loading, onCancel, onReceipt, busyAc
         })}
       </div>
 
-      <div className="space-y-3" aria-busy={loading}>
+      <div className={cn("space-y-3 transition-opacity", refreshing && "opacity-60")} aria-busy={loading || refreshing}>
         {loading ? (
           <>
             <OrderCardSkeleton />
             <OrderCardSkeleton />
             <OrderCardSkeleton />
           </>
-        ) : orders.length === 0 ? (
+        ) : error && orders.length === 0 ? (
+          <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-6 py-10 text-center dark:border-red-500/30 dark:bg-red-500/10">
+            <p className="font-semibold text-red-800 dark:text-red-300">Impossible de charger vos commandes.</p>
+            <p className="mt-1 text-sm text-red-700/80 dark:text-red-300/80">Vérifiez votre connexion puis réessayez.</p>
+            <button type="button" onClick={onRetry} className="mt-4 inline-flex h-10 items-center rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-700">
+              Réessayer
+            </button>
+          </div>
+        ) : orders.length === 0 && filter === "all" ? (
           <OrdersEmptyState />
-        ) : filtered.length === 0 ? (
+        ) : orders.length === 0 ? (
           <OrdersEmptyState
             title="Aucune commande dans cette catégorie"
             text="Essayez un autre filtre pour retrouver vos commandes."
             action={
-              <button type="button" onClick={() => setFilter("all")} className="inline-flex h-10 items-center rounded-xl border border-neutral-200 px-5 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-200">
+              <button type="button" onClick={() => onFilterChange?.("all")} className="inline-flex h-10 items-center rounded-xl border border-neutral-200 px-5 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-200">
                 Voir toutes les commandes
               </button>
             }
           />
         ) : (
-          shown.map((order) => (
+          orders.map((order) => (
             <OrderCard key={order.id ?? order.orderNumber} order={order} onCancel={onCancel} onReceipt={onReceipt} busyAction={busyAction} />
           ))
         )}
+        {loadingMore && <OrderCardSkeleton />}
       </div>
 
-      {!loading && filtered.length > shown.length && (
+      {!loading && error && orders.length > 0 && (
+        <p role="alert" className="text-center text-sm text-red-700 dark:text-red-300">
+          Impossible de charger la suite.{" "}
+          <button type="button" onClick={onLoadMore} className="font-semibold underline">Réessayer</button>
+        </p>
+      )}
+
+      {!loading && hasMore && !error && (
         <div className="text-center">
           <button
             type="button"
-            onClick={() => setVisible((v) => v + PAGE_SIZE)}
-            className="inline-flex h-10 items-center rounded-xl border border-neutral-200 bg-white px-5 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+            disabled={loadingMore}
+            onClick={onLoadMore}
+            className="inline-flex h-10 items-center rounded-xl border border-neutral-200 bg-white px-5 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
           >
-            Voir plus ({filtered.length - shown.length} restante{filtered.length - shown.length > 1 ? "s" : ""})
+            {loadingMore ? "Chargement…" : `Voir plus${remaining > 0 ? ` (${remaining} restante${remaining > 1 ? "s" : ""})` : ""}`}
           </button>
         </div>
       )}

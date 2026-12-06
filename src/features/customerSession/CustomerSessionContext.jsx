@@ -19,7 +19,7 @@ export function CustomerSessionProvider({ children }) {
 
   const query = useQuery({
     queryKey: customerSessionQueryKey,
-    queryFn: () => getMyCustomerProfileCollection(0, 100),
+    queryFn: () => getMyCustomerProfileCollection(0, 3),
     enabled: canLoadCustomerSession,
     staleTime: 60 * 1000,
     gcTime: 10 * 60 * 1000,

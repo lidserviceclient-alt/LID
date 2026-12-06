@@ -75,6 +75,14 @@ export const getMyCustomerProfileCollection = async (page = 0, size = 100) => {
   return data;
 };
 
+/** « Mes commandes » : une page (plus récentes d'abord), filtre serveur all|active|delivered|closed, total et compteurs. */
+export const getMyCustomerOrdersPage = async ({ page = 0, size = 10, filter = 'all' } = {}) => {
+  const { data } = await api.get('/api/v1/customers/me/orders', {
+    params: { page, size, filter }
+  });
+  return data;
+};
+
 export const getMyCustomerCheckoutCollection = async () => {
   const { data } = await api.get('/api/v1/customers/me/checkout/collection');
   return data;

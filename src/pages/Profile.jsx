@@ -1,5 +1,6 @@
 import PageSEO from "@/components/PageSEO";
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { motion as Motion } from 'framer-motion';
 import { 
   User, 
@@ -25,7 +26,8 @@ import {
   deleteCustomerAddress,
   openOrderReceipt,
   setDefaultCustomerAddress,
-  updateCustomerAddress
+  updateCustomerAddress,
+  getMyCustomerOrdersPage,
 } from '@/services/customerService.js';
 import { hasCoordinates, normalizeCustomerAddress, normalizeCustomerAddresses, toCustomerAddressPayload } from '@/utils/customerAddress';
 import { locateCurrentAddress } from '@/utils/geolocation';
@@ -49,6 +51,8 @@ import OrderCard from '@/components/orders/OrderCard';
 import Avatar from '@/components/Avatar';
 import OrderList, { OrderCardSkeleton, OrdersEmptyState } from '@/components/orders/OrderList';
 import { friendlyErrorMessage } from '@/utils/errorMessages';
+
+const ORDERS_PAGE_SIZE = 10;
 
 const PREFS_STORAGE_KEY = 'appPreferences';
 
@@ -648,10 +652,9 @@ export default function Profile() {
 
   const customerEmail = fixMojibake(userProfile?.email) || fixMojibake(tokenPayload?.email) || '';
 
-  const orders = useMemo(() => {
-    const ordersDto = Array.isArray(profileCollection?.orders) ? profileCollection.orders : [];
-    const returnWindow = getReturnWindow(appConfig);
-    return ordersDto.map((o) => {
+  const returnWindow = useMemo(() => getReturnWindow(appConfig), [appConfig]);
+
+  const mapOrder = useCallback((o) => {
       const orderNumber = o.orderNumber || `ORD-${o.id}`;
       const meta = getOrderStatusMeta(o.currentStatus);
       const lines = Array.isArray(o.items) ? o.items : [];
@@ -704,18 +707,43 @@ export default function Profile() {
           ? `/returns?order=${encodeURIComponent(orderNumber)}&email=${encodeURIComponent(customerEmail)}`
           : `/returns?order=${encodeURIComponent(orderNumber)}`,
       };
-    });
-  }, [profileCollection, appConfig, customerEmail]);
+  }, [returnWindow, customerEmail]);
 
+  const orders = useMemo(() => {
+    const ordersDto = Array.isArray(profileCollection?.orders) ? profileCollection.orders : [];
+    return ordersDto.map(mapOrder);
+  }, [profileCollection, mapOrder]);
+
+  // « Mes commandes » : pages demandées au serveur (filtre inclus), jamais toute la liste d'un coup.
+  const queryClient = useQueryClient();
+  const [orderFilter, setOrderFilter] = useState('all');
+  const ordersQuery = useInfiniteQuery({
+    queryKey: ['customer-orders', tokenPayload?.sub || null, orderFilter],
+    queryFn: ({ pageParam }) => getMyCustomerOrdersPage({ page: pageParam, size: ORDERS_PAGE_SIZE, filter: orderFilter }),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last && !last.last ? last.number + 1 : undefined),
+    enabled: Boolean(tokenPayload?.sub) && activeTab === 'orders',
+    staleTime: 30 * 1000,
+    retry: 1,
+  });
+  const orderPages = ordersQuery.data?.pages;
+  const pagedOrders = useMemo(
+    () => (orderPages || []).flatMap((pg) => (Array.isArray(pg?.content) ? pg.content : [])).map(mapOrder),
+    [orderPages, mapOrder]
+  );
+  const orderCounts = orderPages?.[orderPages.length - 1]?.counts || profileCollection?.orderCounts || null;
   const recentOrders = useMemo(() => orders.slice(0, 3), [orders]);
 
   const stats = useMemo(() => {
     const ordersDto = Array.isArray(profileCollection?.orders) ? profileCollection.orders : [];
     const wishlist = Array.isArray(profileCollection?.wishlist) ? profileCollection.wishlist : [];
-    const inProgress = ordersDto.filter((o) => getOrderStatusMeta(o.currentStatus).group === 'active').length;
+    const counts = profileCollection?.orderCounts;
+    const inProgress = Number.isFinite(counts?.active)
+      ? counts.active
+      : ordersDto.filter((o) => getOrderStatusMeta(o.currentStatus).group === 'active').length;
 
     return {
-      total: ordersDto.length,
+      total: Number.isFinite(counts?.all) ? counts.all : ordersDto.length,
       inProgress,
       favorites: Math.max(wishlist.length, localWishlistCount)
     };
@@ -761,6 +789,8 @@ export default function Profile() {
           o.id === order.id ? { ...o, currentStatus: 'CANCELED' } : o
         )
       }));
+      queryClient.invalidateQueries({ queryKey: ['customer-orders'] });
+      customerSession?.refetch?.();
       toast.success(paid ? 'Commande annulée, remboursement en cours.' : "Commande annulée, aucun prélèvement n'a été effectué.");
     } catch (error) {
       console.error(error);
@@ -960,8 +990,18 @@ export default function Profile() {
             )}
             {activeTab === 'orders' && (
               <OrderList
-                orders={orders}
-                loading={loadingOverview}
+                orders={pagedOrders}
+                counts={orderCounts}
+                filter={orderFilter}
+                onFilterChange={setOrderFilter}
+                loading={ordersQuery.isPending}
+                refreshing={ordersQuery.isFetching && !ordersQuery.isFetchingNextPage && !ordersQuery.isPending}
+                error={ordersQuery.isError}
+                onRetry={() => ordersQuery.refetch()}
+                hasMore={Boolean(ordersQuery.hasNextPage)}
+                loadingMore={ordersQuery.isFetchingNextPage}
+                onLoadMore={() => ordersQuery.fetchNextPage()}
+                total={orderPages?.[0]?.totalElements ?? 0}
                 onCancel={handleCancelOrder}
                 onReceipt={handleOrderReceipt}
                 busyAction={orderBusyAction}
