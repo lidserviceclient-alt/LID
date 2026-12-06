@@ -941,11 +941,12 @@ export const backofficeApi = {
       method: "PUT",
       body: JSON.stringify(payload)
     }),
-  partners: (page = 0, size = 20, status = "ALL", q = "") => {
+  // signal : annule la requête devenue obsolète (recherche au fil de la frappe).
+  partners: (page = 0, size = 20, status = "ALL", q = "", { signal } = {}) => {
     const params = new URLSearchParams({ page, size });
     if (status) params.set("status", status);
     if (q) params.set("q", q);
-    return request(`/api/v1/backoffice/partners?${params.toString()}`);
+    return request(`/api/v1/backoffice/partners?${params.toString()}`, signal ? { signal } : undefined);
   },
   partner: (id) => request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}`),
   partnerPaymentSettings: (id) => request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/payment-settings`),
@@ -970,6 +971,24 @@ export const backofficeApi = {
     if (fromDate) params.set("fromDate", fromDate);
     if (toDate) params.set("toDate", toDate);
     return request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/transactions?${params.toString()}`);
+  },
+  // Reversements de TOUS les partenaires (page Partenaires > Paiements) : filtres facultatifs, page + agrégats (`summary`).
+  partnerPayments: ({ partnerId, fromDate, toDate, status, page = 0, size = 20 } = {}, { signal } = {}) => {
+    const params = new URLSearchParams({ page, size });
+    if (partnerId) params.set("partnerId", partnerId);
+    if (fromDate) params.set("fromDate", fromDate);
+    if (toDate) params.set("toDate", toDate);
+    if (status && status !== "ALL") params.set("status", status);
+    return request(`/api/v1/backoffice/partner-payments?${params.toString()}`, signal ? { signal } : undefined);
+  },
+  // Export CSV serveur des mêmes filtres (borné côté serveur : 422 au-delà de 10 000 lignes).
+  partnerPaymentsExportCsv: ({ partnerId, fromDate, toDate, status } = {}) => {
+    const params = new URLSearchParams();
+    if (partnerId) params.set("partnerId", partnerId);
+    if (fromDate) params.set("fromDate", fromDate);
+    if (toDate) params.set("toDate", toDate);
+    if (status && status !== "ALL") params.set("status", status);
+    return requestBlob(`/api/v1/backoffice/partner-payments/export?${params.toString()}`, { headers: { Accept: "text/csv" } });
   },
   payPartnerTransactionDirect: (partnerId, transactionId) =>
     request(`/api/v1/backoffice/partners/${encodeURIComponent(partnerId)}/transactions/${encodeURIComponent(transactionId)}/pay`, {

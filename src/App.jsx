@@ -15,7 +15,9 @@ import ReturnPolicyPage from "./pages/returns/ReturnPolicyPage.jsx";
 import Products from "./pages/Products.jsx";
 import ProductCreate from "./pages/ProductCreate.jsx";
 import Media from "./pages/Media.jsx";
-import Partners from "./pages/Partners.jsx";
+import PartnersLayout from "./pages/partners/PartnersLayout.jsx";
+import PartnersManagementPage from "./pages/partners/PartnersManagementPage.jsx";
+import PartnerPaymentsPage from "./pages/partners/PartnerPaymentsPage.jsx";
 import Customers from "./pages/Customers.jsx";
 import Users from "./pages/Users.jsx";
 import UserDetail from "./pages/UserDetail.jsx";
@@ -97,7 +99,12 @@ export default function App() {
           <Route path="politique" element={<ReturnPolicyPage />} />
           <Route path="*" element={<Navigate to="/returns" replace />} />
         </Route>
-        <Route path="/partners" element={<Partners />} />
+        <Route path="/partners" element={<PartnersLayout />}>
+          <Route index element={<PartnersManagementPage />} />
+          <Route path="payments" element={<PartnerPaymentsPage />} />
+          <Route path="paiements" element={<Navigate to="/partners/payments" replace />} />
+          <Route path="*" element={<Navigate to="/partners" replace />} />
+        </Route>
         <Route path="/products" element={<Products />} />
         <Route path="/products/create" element={<ProductCreate />} />
         <Route path="/products/:id" element={<ProductNotFound />} />

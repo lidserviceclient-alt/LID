@@ -120,6 +120,13 @@ export default function Topbar({ onMenuClick }) {
       ];
     }
 
+    if (path.startsWith("/partners/payments")) {
+      return [
+        { label: "Partenaires", to: "/partners" },
+        { label: "Paiements", to: null }
+      ];
+    }
+
     if (path.startsWith("/returns/")) {
       const sec = path.startsWith("/returns/remboursements") ? "Remboursements" : path.startsWith("/returns/politique") ? "Politique de retour" : "Demandes";
       return [
