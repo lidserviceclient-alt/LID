@@ -64,14 +64,14 @@ export default function ListGridDesktop({ menuCategories, onClose }) {
   const children = activeCategory?.children || [];
 
   return (
-    <div className="flex min-h-[320px] max-h-[min(520px,calc(100vh-160px))]">
+    <div className="flex items-start">
       <div
         ref={listRef}
         role="menu"
         aria-label="Catégories"
         aria-orientation="vertical"
         onKeyDown={onListKeyDown}
-        className="w-[260px] flex-shrink-0 border-r border-neutral-100 dark:border-neutral-800 overflow-y-auto py-3 bg-neutral-50 dark:bg-neutral-900/50"
+        className="w-[230px] flex-shrink-0 self-stretch border-r border-neutral-100 dark:border-neutral-800 py-2 bg-neutral-50 dark:bg-neutral-900/50 rounded-l-2xl"
       >
         {menuCategories.map((category) => {
           const isActive = activeCategory?.id === category.id;
@@ -84,7 +84,7 @@ export default function ListGridDesktop({ menuCategories, onClose }) {
               onMouseEnter={() => setActiveCategoryId(category.id)}
               onFocus={() => setActiveCategoryId(category.id)}
               aria-current={isActive ? "true" : undefined}
-              className={`w-full px-6 py-3 flex items-center justify-between group transition-colors border-l-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#6aa200] ${
+              className={`w-full h-10 px-4 text-[15px] flex items-center justify-between group transition-colors border-l-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#6aa200] ${
                 isActive
                   ? "bg-white dark:bg-neutral-800 shadow-sm border-[#6aa200] text-neutral-900 dark:text-white"
                   : "border-transparent text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
@@ -100,36 +100,27 @@ export default function ListGridDesktop({ menuCategories, onClose }) {
       <div
         ref={panelRef}
         onKeyDown={onPanelKeyDown}
-        className="flex-1 p-8 overflow-y-auto"
+        className="flex-1 min-w-0 p-5"
         aria-live="polite"
       >
         {activeCategory ? (
           <>
-            <div className="flex items-start justify-between gap-6 mb-6">
+            <div className="flex items-start justify-between gap-4 mb-4">
               <div className="min-w-0">
-                <h2 className="text-2xl font-black text-neutral-900 dark:text-white truncate">{activeCategory.label}</h2>
+                <h2 className="text-lg font-bold text-neutral-900 dark:text-white truncate">{activeCategory.label}</h2>
                 {count ? <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">{count}</p> : null}
               </div>
               <Link
                 to={categoryHref(activeCategory.slug)}
                 onClick={() => onClose()}
-                className="flex-shrink-0 inline-flex items-center gap-2 rounded-full bg-[#6aa200] px-5 py-2.5 text-sm font-bold text-white hover:bg-[#587f00] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#6aa200]"
+                className="flex-shrink-0 inline-flex items-center gap-2 rounded-full bg-[#6aa200] px-4 py-1.5 text-sm font-bold text-white hover:bg-[#587f00] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#6aa200]"
               >
                 Voir tout <ArrowRight size={16} aria-hidden="true" />
               </Link>
             </div>
 
-            {activeCategory.imageUrl ? (
-              <img
-                src={activeCategory.imageUrl}
-                alt=""
-                loading="lazy"
-                className="w-full h-28 object-cover rounded-2xl mb-6"
-              />
-            ) : null}
-
             {children.length > 0 ? (
-              <ul className="grid grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-6">
+              <ul className="grid grid-cols-2 gap-x-6 gap-y-4">
                 {children.map((child) => {
                   const childCount = formatProductCount(child.totalCount);
                   const leaves = child.children.slice(0, MAX_LEAVES);
@@ -147,7 +138,7 @@ export default function ListGridDesktop({ menuCategories, onClose }) {
                         <span className="ml-2 text-xs text-neutral-400">{childCount}</span>
                       ) : null}
                       {leaves.length > 0 ? (
-                        <ul className="mt-2 space-y-1.5">
+                        <ul className="mt-1 space-y-1">
                           {leaves.map((leaf) => (
                             <li key={leaf.id}>
                               <Link

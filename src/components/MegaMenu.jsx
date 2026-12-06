@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useRef } from "react";
+import { useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -32,8 +32,29 @@ export default function MegaMenu({ isOpen, onClose, variant }) {
   const { menuCategories, isLoading: isLoadingCategories, error } = useNavCategories();
   const categoriesError = error?.message || "";
 
-  // Lock body scroll when menu is open
+  const isDefaultVariant = VariantComponent === ListGridDesktop;
+
+  // Panneau compact (variante par défaut) : ancré sous le bouton « Nos Catégories ».
+  const [anchor, setAnchor] = useState(null);
+  useLayoutEffect(() => {
+    if (!isOpen || !isDefaultVariant) return undefined;
+    const update = () => {
+      const trigger = document.querySelector("[data-megamenu-trigger]");
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const maxWidth = Math.min(720, window.innerWidth - 32);
+      const left = Math.max(16, Math.min(rect.left, window.innerWidth - maxWidth - 16));
+      setAnchor({ top: rect.bottom + 8, left });
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [isOpen, isDefaultVariant]);
+
+  // Variantes de design (DEV) : le menu plein écran verrouille le scroll de la page.
+  // La variante par défaut, compacte, ne bloque ni ne masque la page.
   useEffect(() => {
+    if (isDefaultVariant) return undefined;
     if (isOpen && typeof document !== 'undefined') {
       document.body.style.overflow = 'hidden';
     } else if (typeof document !== 'undefined') {
@@ -44,7 +65,7 @@ export default function MegaMenu({ isOpen, onClose, variant }) {
         document.body.style.overflow = '';
       }
     };
-  }, [isOpen]);
+  }, [isOpen, isDefaultVariant]);
 
   // Échap, clic extérieur et changement de route ferment le menu (un seul panneau ouvert).
   useEffect(() => {
@@ -77,14 +98,12 @@ export default function MegaMenu({ isOpen, onClose, variant }) {
     () => groupCategoriesByUniverse(menuCategories),
     [menuCategories]
   );
-  const isDefaultVariant = VariantComponent === ListGridDesktop;
-
   return (
     <AnimatePresence>
       {isOpen && (
         <>
           {/* Backdrop (Portaled to document.body) */}
-          {typeof document !== 'undefined' && createPortal(
+          {!isDefaultVariant && typeof document !== 'undefined' && createPortal(
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -103,9 +122,14 @@ export default function MegaMenu({ isOpen, onClose, variant }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ type: 'tween', duration: 0.2 }}
-            className={`absolute left-0 top-full w-full bg-white dark:bg-neutral-900 shadow-2xl border-t border-neutral-200 dark:border-neutral-800 max-h-[calc(100vh-60px)] ${isDefaultVariant ? "" : "h-[600px]"}`}
+            style={isDefaultVariant ? { top: anchor?.top ?? 0, left: anchor?.left ?? 0, maxHeight: `min(70vh, calc(100vh - ${(anchor?.top ?? 0) + 16}px))` } : undefined}
+            className={
+              isDefaultVariant
+                ? "fixed z-50 w-[720px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl bg-white dark:bg-neutral-900 shadow-xl ring-1 ring-neutral-200 dark:ring-neutral-800"
+                : "absolute left-0 top-full w-full bg-white dark:bg-neutral-900 shadow-2xl border-t border-neutral-200 dark:border-neutral-800 max-h-[calc(100vh-60px)] h-[600px]"
+            }
           >
-            <div className={`max-w-[1400px] mx-auto ${isDefaultVariant ? "" : "h-full"}`}>
+            <div className={isDefaultVariant ? "" : "max-w-[1400px] mx-auto h-full"}>
               {isLoadingCategories ? (
                 <div className="px-6 py-6 space-y-3" role="status" aria-live="polite">
                   <span className="sr-only">Chargement des catégories…</span>
