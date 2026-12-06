@@ -18,9 +18,30 @@ const toIntPrice = (value) => {
 
 const formatFcfa = (value) => `${toIntPrice(value).toLocaleString("fr-FR")} FCFA`;
 
+const normalizeProductRow = (p, categoryById) => ({
+  id: p.id,
+  sku: p.sku || "",
+  name: p.name || "",
+  price: toIntPrice(p.price || 0),
+  stock: Number(p.stock || 0),
+  categoryId: `${p.categoryId || ""}`.trim(),
+  categorySlug: `${p.categorySlug || ""}`.trim(),
+  category: `${p.category || categoryById.get(`${p.categoryId || ""}`) || ""}`.trim(),
+  image: p.mainImageUrl || "",
+  weightGrams: Number(p.weightGrams) > 0 ? Number(p.weightGrams) : null
+});
+
 export default function ProductManagement() {
   const bootstrap = usePartnerBackofficeBootstrap();
   const [products, setProducts] = useState([]);
+  // Vue « active » (gestion) ou « archived » (consultation seule des produits supprimés côté partenaire)
+  const [view, setView] = useState('active');
+  const viewRef = useRef('active');
+  // Compteurs des onglets (totalElements) ; null tant que inconnu
+  const [totals, setTotals] = useState({ active: null, archived: null });
+  // Numéro de la dernière requête : une réponse plus ancienne est ignorée
+  const requestSeqRef = useRef(0);
+  const isArchivedView = view === 'archived';
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentProduct, setCurrentProduct] = useState(null);
   const [autoSku, setAutoSku] = useState("");
@@ -94,31 +115,46 @@ export default function ProductManagement() {
     [selectableCategoryOptions]
   );
 
-  const refresh = async () => {
+  // Charge la vue demandee (page 0, la liste n'est pas paginee cote interface) et le compteur de l'autre vue.
+  // Une reponse obsolete (changement d'onglet entre-temps) est ignoree.
+  const loadView = async (target) => {
+    const seq = ++requestSeqRef.current;
+    const other = target === 'archived' ? 'active' : 'archived';
     setLoading(true);
     try {
-      const page = await listMyProducts({ page: 0, size: 200 });
-      const content = Array.isArray(page?.content) ? page.content : [];
-      const normalized = content.map((p) => ({
-        id: p.id,
-        sku: p.sku || "",
-        name: p.name || "",
-        price: toIntPrice(p.price || 0),
-        stock: Number(p.stock || 0),
-        categoryId: `${p.categoryId || ""}`.trim(),
-        categorySlug: `${p.categorySlug || ""}`.trim(),
-        category: `${p.category || categoryById.get(`${p.categoryId || ""}`) || ""}`.trim(),
-        image: p.mainImageUrl || "",
-        weightGrams: Number(p.weightGrams) > 0 ? Number(p.weightGrams) : null
+      const [current, counterpart] = await Promise.all([
+        listMyProducts({ page: 0, size: 200, archived: target === 'archived' }),
+        listMyProducts({ page: 0, size: 1, archived: other === 'archived' }),
+      ]);
+      if (seq !== requestSeqRef.current) return;
+      const content = Array.isArray(current?.content) ? current.content : [];
+      setProducts(content.map((p) => normalizeProductRow(p, categoryById)));
+      setTotals((t) => ({
+        ...t,
+        [target]: current?.totalElements ?? null,
+        [other]: counterpart?.totalElements ?? null,
       }));
-      setProducts(normalized);
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
+  };
+
+  const refresh = () => loadView(view);
+
+  const switchView = (next) => {
+    if (next === viewRef.current) return;
+    viewRef.current = next;
+    setView(next);
+    setProducts([]);
+    loadView(next).catch(() => alert("Impossible de charger les produits. Réessayez."));
   };
 
   useEffect(() => {
     if (bootstrap?.routeKey !== 'products') {
+      return;
+    }
+    // Le bootstrap ne concerne que la vue active : il ne doit pas écraser la vue « archivés »
+    if (viewRef.current !== 'active') {
       return;
     }
     if (!bootstrap?.isResolved) {
@@ -127,25 +163,24 @@ export default function ProductManagement() {
     }
     if (bootstrap?.data) {
       const content = Array.isArray(bootstrap.data?.content) ? bootstrap.data.content : [];
-      const normalized = content.map((p) => ({
-        id: p.id,
-        sku: p.sku || "",
-        name: p.name || "",
-        price: toIntPrice(p.price || 0),
-        stock: Number(p.stock || 0),
-        categoryId: `${p.categoryId || ""}`.trim(),
-        categorySlug: `${p.categorySlug || ""}`.trim(),
-        category: `${p.category || categoryById.get(`${p.categoryId || ""}`) || ""}`.trim(),
-        image: p.mainImageUrl || "",
-        weightGrams: Number(p.weightGrams) > 0 ? Number(p.weightGrams) : null
-      }));
-      setProducts(normalized);
+      setProducts(content.map((p) => normalizeProductRow(p, categoryById)));
+      setTotals((t) => ({ ...t, active: bootstrap.data?.totalElements ?? null }));
       setLoading(false);
       return;
     }
     setLoading(false);
     setProducts([]);
   }, [bootstrap, categoryById]);
+
+  // Compteur « Archivés » au premier affichage de la page (les produits actifs viennent du bootstrap)
+  useEffect(() => {
+    if (bootstrap?.routeKey !== 'products' || !bootstrap?.isResolved) {
+      return;
+    }
+    listMyProducts({ page: 0, size: 1, archived: true })
+      .then((page) => setTotals((t) => ({ ...t, archived: page?.totalElements ?? null })))
+      .catch(() => {});
+  }, [bootstrap?.routeKey, bootstrap?.isResolved]);
 
   const generateAutoSku = () => {
     const ts = Date.now().toString().slice(-8);
@@ -359,33 +394,37 @@ export default function ProductManagement() {
             <Archive size={18} />
             <span className="hidden sm:inline">Exemple Import</span>
           </button>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-2 bg-white text-gray-700 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors shadow-sm cursor-pointer"
-          >
-            <Upload size={18} />
-            <span className="hidden sm:inline">Import CSV</span>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv"
-            className="hidden"
-            onChange={handleFileUpload}
-          />
-          <button 
-            onClick={() => {
-              setCurrentProduct(null);
-              setAutoSku(generateAutoSku());
-              setProductImageUrl("");
-              setWeightKg("");
-              setIsModalOpen(true);
-            }}
-            className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors shadow-sm"
-          >
-            <Plus size={18} />
-            <span className="hidden sm:inline">Nouveau Produit</span>
-          </button>
+          {!isArchivedView && (
+            <>
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-2 bg-white text-gray-700 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors shadow-sm cursor-pointer"
+              >
+                <Upload size={18} />
+                <span className="hidden sm:inline">Import CSV</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv"
+                className="hidden"
+                onChange={handleFileUpload}
+              />
+              <button
+                onClick={() => {
+                  setCurrentProduct(null);
+                  setAutoSku(generateAutoSku());
+                  setProductImageUrl("");
+                  setWeightKg("");
+                  setIsModalOpen(true);
+                }}
+                className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors shadow-sm"
+              >
+                <Plus size={18} />
+                <span className="hidden sm:inline">Nouveau Produit</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -400,6 +439,37 @@ export default function ProductManagement() {
           className="w-full pl-10 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-black/5 transition-shadow"
         />
       </div>
+
+      {/* Vues : produits actifs (gestion) / archives (consultation seule) */}
+      <div role="tablist" aria-label="Statut des produits" className="mb-4 inline-flex rounded-xl border border-gray-200 bg-white p-1 shadow-sm">
+        {[
+          { key: 'active', label: 'Actifs' },
+          { key: 'archived', label: 'Archivés' },
+        ].map((tab) => {
+          const selected = view === tab.key;
+          const count = totals[tab.key];
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => switchView(tab.key)}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${selected ? 'bg-black text-white' : 'text-gray-600 hover:bg-gray-50'}`}
+            >
+              {tab.label}
+              {count != null && (
+                <span className={`ml-2 text-xs ${selected ? 'text-gray-300' : 'text-gray-400'}`}>{count}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {isArchivedView && (
+        <p className="mb-4 text-sm text-gray-500">
+          Produits retirés de la boutique : ils ne sont plus visibles des clients. Consultation uniquement ; les commandes passées sont conservées.
+        </p>
+      )}
 
       {/* Product List */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
@@ -428,6 +498,9 @@ export default function ProductManagement() {
                   </div>
                   <div className="min-w-0">
                     <h3 className="text-sm font-medium text-gray-900 truncate">{product.name}</h3>
+                    {isArchivedView && (
+                      <span className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-200 text-gray-700">Archivé</span>
+                    )}
                     <p className="text-xs text-gray-500 md:hidden">{product.category} • {product.stock} en stock</p>
                   </div>
                 </div>
@@ -451,20 +524,22 @@ export default function ProductManagement() {
                 {/* Mobile: Footer with Price & Actions */}
                 <div className="col-span-1 flex items-center justify-between md:justify-end w-full gap-2">
                   <span className="md:hidden font-medium text-gray-900">{formatFcfa(product.price)}</span>
-                  <div className="flex items-center gap-1">
-                    <button 
-                      onClick={() => handleEdit(product)}
-                      className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                    >
-                      <Edit2 size={16} />
-                    </button>
-                    <button 
-                      onClick={() => handleDelete(product.id)}
-                      className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
+                  {!isArchivedView && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => handleEdit(product)}
+                        className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                      >
+                        <Edit2 size={16} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(product.id)}
+                        className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </motion.div>
             ))}
@@ -478,7 +553,7 @@ export default function ProductManagement() {
           ) : filteredProducts.length === 0 && (
             <div className="p-12 text-center text-gray-500">
               <Package size={48} className="mx-auto mb-4 text-gray-300" />
-              <p>Aucun produit trouvé</p>
+              <p>{isArchivedView && products.length === 0 ? "Aucun produit archivé" : "Aucun produit trouvé"}</p>
             </div>
           )}
         </div>

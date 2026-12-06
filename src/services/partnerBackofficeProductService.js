@@ -2,8 +2,10 @@ import api from "./api";
 
 const BASE = "/api/v1/backoffice/partners/me/products-crud";
 
-export async function listMyProducts({ page = 0, size = 100 } = {}) {
-  const res = await api.get(BASE, { params: { page, size } });
+// archived=true : produits archives du partenaire (lecture seule). Sans ce parametre : produits hors archives.
+export async function listMyProducts({ page = 0, size = 100, archived = false } = {}) {
+  const params = archived ? { page, size, archived: true } : { page, size };
+  const res = await api.get(BASE, { params });
   return res?.data;
 }
 
