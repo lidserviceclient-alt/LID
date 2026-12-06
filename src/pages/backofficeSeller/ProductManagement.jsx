@@ -560,9 +560,9 @@ export default function ProductManagement() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden"
+              className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden flex flex-col max-h-[90vh]"
             >
-              <div className="p-6 border-b border-gray-100 flex justify-between items-center">
+              <div className="p-6 border-b border-gray-100 flex justify-between items-center shrink-0">
                 <h2 className="text-lg font-bold text-gray-900">
                   {currentProduct ? 'Modifier le produit' : 'Nouveau produit'}
                 </h2>
@@ -574,7 +574,7 @@ export default function ProductManagement() {
                 </button>
               </div>
               
-              <form onSubmit={handleSave} className="p-6 space-y-4">
+              <form onSubmit={handleSave} className="p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">SKU</label>
                   <div className="relative">
