@@ -56,6 +56,37 @@ const parseSecondaryImageUrls = (raw) =>
     .map((value) => value.trim())
     .filter((value) => value.length > 0);
 
+const BULK_ARCHIVE_MAX = 200;
+
+/** Case « tout sélectionner » : état intermédiaire (indeterminate / aria-checked="mixed") si la page est partiellement cochée. */
+function SelectAllCheckbox({ checked, indeterminate, onChange, disabled, label }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = Boolean(indeterminate) && !checked;
+  }, [checked, indeterminate]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      disabled={disabled}
+      aria-label={label}
+      aria-checked={indeterminate && !checked ? "mixed" : checked}
+    />
+  );
+}
+
+/** « N archivés, M ignorés » + raisons, à partir de la réponse de bulk-archive. */
+const describeBulkArchiveResult = (result) => {
+  const archived = Array.isArray(result?.archived) ? result.archived.length : 0;
+  const skipped = Array.isArray(result?.skipped) ? result.skipped : [];
+  return {
+    summary: `${archived} archivé${archived > 1 ? "s" : ""}, ${skipped.length} ignoré${skipped.length > 1 ? "s" : ""}`,
+    skipped: skipped.map((s) => `#${s.id} : ${s.message || (s.reason === "NOT_FOUND" ? "produit introuvable" : s.reason)}`)
+  };
+};
+
 export default function Products() {
   const navigate = useNavigate();
   // --- State Management ---
@@ -101,6 +132,7 @@ export default function Products() {
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [bulkDeleteError, setBulkDeleteError] = useState("");
   const [bulkDeleteSaving, setBulkDeleteSaving] = useState(false);
+  const [bulkArchiveResult, setBulkArchiveResult] = useState(null);
   const [flashProductId, setFlashProductId] = useState("");
   const [flashSavingId, setFlashSavingId] = useState("");
   const [flashError, setFlashError] = useState("");
@@ -248,6 +280,12 @@ export default function Products() {
     }
     return true;
   }, [visibleIds, selectedIds]);
+  const someVisibleSelected = useMemo(() => visibleIds.some((id) => selectedIds.has(id)), [visibleIds, selectedIds]);
+
+  // La sélection ne vaut que pour la page et les filtres courants : elle est réinitialisée dès qu'ils changent.
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [page, statusFilter, categoryFilter, advancedFilters]);
 
   // --- Handlers ---
 
@@ -439,18 +477,25 @@ export default function Products() {
     setIsBulkDeleteOpen(true);
   };
 
+  const clearSelection = () => setSelectedIds(new Set());
+
   const runBulkDelete = async () => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
+    if (ids.length > BULK_ARCHIVE_MAX) {
+      setBulkDeleteError(`Vous ne pouvez pas archiver plus de ${BULK_ARCHIVE_MAX} produits à la fois.`);
+      return;
+    }
     setBulkDeleteSaving(true);
     setBulkDeleteError("");
     try {
-      await backofficeApi.bulkDeleteProducts(ids);
-      await reload();
+      const result = await backofficeApi.bulkArchiveProducts(ids);
+      setBulkArchiveResult(describeBulkArchiveResult(result));
       setSelectedIds(new Set());
       setIsBulkDeleteOpen(false);
+      await reload();
     } catch (e) {
-      setBulkDeleteError(e?.message || "Suppression en masse impossible.");
+      setBulkDeleteError(e?.message || "Archivage en lot impossible.");
     } finally {
       setBulkDeleteSaving(false);
     }
@@ -534,12 +579,6 @@ export default function Products() {
               <Upload className="h-4 w-4" />
               Ajout en masse
             </Button>
-            {selectedIds.size > 0 ? (
-              <Button variant="destructive" onClick={confirmBulkDelete} className="gap-2">
-                <Trash2 className="h-4 w-4" />
-                Supprimer ({selectedIds.size})
-              </Button>
-            ) : null}
             <Button onClick={handleOpenCreate}>
               <Plus className="mr-2 h-4 w-4" />
               Ajouter un produit
@@ -665,16 +704,48 @@ export default function Products() {
           </div>
         </div>
 
+        {bulkArchiveResult ? (
+          <div role="status" className="px-4 py-3 border-b bg-emerald-50/60 text-sm text-emerald-900 flex items-start justify-between gap-4">
+            <div>
+              <p className="font-medium">{bulkArchiveResult.summary}</p>
+              {bulkArchiveResult.skipped.length > 0 ? (
+                <ul className="mt-1 list-disc pl-5 text-xs text-amber-800">
+                  {bulkArchiveResult.skipped.map((line) => <li key={line}>{line}</li>)}
+                </ul>
+              ) : null}
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setBulkArchiveResult(null)} aria-label="Fermer le résultat de l'archivage">
+              Fermer
+            </Button>
+          </div>
+        ) : null}
+
+        {selectedIds.size > 0 ? (
+          <div role="region" aria-label="Actions sur la sélection" className="px-4 py-2 border-b bg-primary/5 flex flex-wrap items-center gap-3 text-sm">
+            <span aria-live="polite" className="font-medium">
+              {selectedIds.size} sélectionné{selectedIds.size > 1 ? "s" : ""}
+            </span>
+            <Button variant="destructive" size="sm" onClick={confirmBulkDelete} disabled={bulkDeleteSaving} className="gap-2">
+              <Trash2 className="h-4 w-4" />
+              Archiver
+            </Button>
+            <Button variant="outline" size="sm" onClick={clearSelection} disabled={bulkDeleteSaving}>
+              Annuler la sélection
+            </Button>
+          </div>
+        ) : null}
+
         {/* Table */}
         <Table>
           <THead>
             <TRow>
               <TCell>
-                <input
-                  type="checkbox"
+                <SelectAllCheckbox
                   checked={allVisibleSelected}
+                  indeterminate={someVisibleSelected}
                   onChange={toggleSelectAllVisible}
-                  aria-label="Sélectionner tous les produits visibles"
+                  disabled={visibleIds.length === 0 || bulkDeleteSaving}
+                  label="Sélectionner tous les produits de la page"
                 />
               </TCell>
               <TCell>SKU</TCell>
@@ -698,7 +769,8 @@ export default function Products() {
                       type="checkbox"
                       checked={selectedIds.has(product.id)}
                       onChange={() => toggleSelectOne(product.id)}
-                      aria-label={`Sélectionner ${product.name}`}
+                      disabled={bulkDeleteSaving}
+                      aria-label={`Sélectionner le produit ${product.name || product.sku || product.id}`}
                     />
                   </TCell>
                   <TCell className="font-mono text-xs font-medium text-muted-foreground">{product.sku || product.id}</TCell>
@@ -1012,7 +1084,7 @@ export default function Products() {
       <Modal
         isOpen={isBulkDeleteOpen}
         onClose={() => (bulkDeleteSaving ? null : setIsBulkDeleteOpen(false))}
-        title="Suppression en masse"
+        title={`Archiver ${selectedIds.size} produit${selectedIds.size > 1 ? "s" : ""} ?`}
         size="sm"
         footer={
           <>
@@ -1020,14 +1092,15 @@ export default function Products() {
               Annuler
             </Button>
             <Button variant="destructive" onClick={runBulkDelete} disabled={bulkDeleteSaving}>
-              {bulkDeleteSaving ? "Suppression..." : `Archiver (${selectedIds.size})`}
+              {bulkDeleteSaving ? "Archivage..." : `Archiver (${selectedIds.size})`}
             </Button>
           </>
         }
       >
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            {selectedIds.size} produit(s) seront archivés et retirés du catalogue.
+            Archiver {selectedIds.size} produit{selectedIds.size > 1 ? "s" : ""} ? Ils ne seront plus visibles en boutique ;
+            les commandes existantes sont conservées.
           </p>
           {bulkDeleteError ? (
             <div className="rounded-lg border border-red-200 bg-red-50/50 px-3 py-2 text-sm text-red-700">

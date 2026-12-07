@@ -855,8 +855,9 @@ export const backofficeApi = {
       method: "POST",
       body: JSON.stringify({ products })
     }),
-  bulkDeleteProducts: (ids) =>
-    request("/api/v1/backoffice/products/bulk-delete", {
+  // Archivage en lot (au plus 200 ids) : { requested, archived: [id], skipped: [{ id, reason, message }] }
+  bulkArchiveProducts: (ids) =>
+    request("/api/v1/backoffice/products/bulk-archive", {
       method: "POST",
       body: JSON.stringify({ ids })
     }),
