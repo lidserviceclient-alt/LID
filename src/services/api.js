@@ -343,6 +343,11 @@ async function requestForm(path, options = {}, retryAuth = true) {
       throw new Error(TOO_MANY_REQUESTS_MESSAGE);
     }
 
+    // Refus de taille (API ou proxy, parfois en HTML) : message clair plutôt que la page d'erreur brute
+    if (res.status === 413) {
+      throw new Error("Fichier trop volumineux : réduisez sa taille (10 Mo maximum) puis réessayez.");
+    }
+
     throw new Error(message);
   }
 
@@ -427,7 +432,8 @@ export const backofficeApi = {
     request(`/api/v1/backoffice/categories/${id}`, {
       method: "DELETE"
     }),
-  uploadCategoryImage: (file, { overwrite = false } = {}) => {
+  // Un ré-upload au même emplacement remplace toujours l'image côté API ; « overwrite » n'est gardé que par compatibilité.
+  uploadCategoryImage: (file, { overwrite = true } = {}) => {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("folder", "categories");
@@ -437,7 +443,7 @@ export const backofficeApi = {
       body: formData
     });
   },
-  uploadMedia: (file, folder = "uploads", { overwrite = false } = {}) => {
+  uploadMedia: (file, folder = "uploads", { overwrite = true } = {}) => {
     const formData = new FormData();
     formData.append("file", file);
     formData.append("folder", folder);
@@ -447,7 +453,7 @@ export const backofficeApi = {
       body: formData
     });
   },
-  uploadMediaBulk: (files, folder = "uploads", { overwrite = false } = {}) => {
+  uploadMediaBulk: (files, folder = "uploads", { overwrite = true } = {}) => {
     const formData = new FormData();
     for (const file of Array.from(files || [])) {
       formData.append("files", file);

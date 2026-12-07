@@ -30,16 +30,8 @@ export default function CategoryImageUpload({ value, onChange, disabled }) {
     setError("");
     setUploading(true);
     try {
-      let res;
-      try {
-        res = await backofficeApi.uploadCategoryImage(file);
-      } catch (e) {
-        const message = e?.message || "";
-        if (!message.toLowerCase().includes("existe déjà") || !window.confirm(`${message}\n\nVoulez-vous écraser cette image ?`)) {
-          throw e;
-        }
-        res = await backofficeApi.uploadCategoryImage(file, { overwrite: true });
-      }
+      // Même nom déjà envoyé : l'API remplace l'image et renvoie une URL versionnée (aperçu à jour)
+      const res = await backofficeApi.uploadCategoryImage(file);
       const url = res?.url || res;
       if (!url) throw new Error("Upload terminé, mais URL manquante.");
       onChange(url);

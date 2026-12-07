@@ -15,7 +15,7 @@ import BulkProductImportModal from "../components/products/BulkProductImportModa
 import { backofficeApi } from "../services/api.js";
 import { LogisticsModeBadge, ProductLogisticsModeSection } from "../components/logistics/LogisticsMode.jsx";
 import useDebouncedValue from "../hooks/useDebouncedValue.js";
-import { isDuplicateUploadItem, emptyUploadMessage, skippedUploadNotice } from "../utils/uploadResult.js";
+import { emptyUploadMessage, skippedUploadNotice } from "../utils/uploadResult.js";
 import ProductWeightField from "../components/products/ProductWeightField.jsx";
 import { weightFieldFromGrams, weightInputError, weightPayload } from "../utils/productWeight.js";
 
@@ -391,16 +391,8 @@ export default function Products() {
     setImageUploading(true);
     setError("");
     try {
-      let res;
-      try {
-        res = await backofficeApi.uploadMedia(file, "products");
-      } catch (err) {
-        const message = err?.message || "";
-        if (!message.toLowerCase().includes("existe déjà") || !window.confirm(`${message}\n\nVoulez-vous écraser cette image ?`)) {
-          throw err;
-        }
-        res = await backofficeApi.uploadMedia(file, "products", { overwrite: true });
-      }
+      // Même nom déjà envoyé : l'API remplace l'image et renvoie une URL versionnée (aperçu à jour)
+      const res = await backofficeApi.uploadMedia(file, "products");
       const url = `${res?.url || ""}`.trim();
       if (!url) throw new Error("Upload terminé, mais URL manquante.");
       setFormData((prev) => ({ ...prev, mainImageUrl: url }));
@@ -417,12 +409,7 @@ export default function Products() {
     setImageUploading(true);
     setError("");
     try {
-      let res = await backofficeApi.uploadMediaBulk(selected, "products");
-      const duplicateCount = (Array.isArray(res?.files) ? res.files : [])
-        .filter(isDuplicateUploadItem).length;
-      if (duplicateCount > 0 && window.confirm(`${duplicateCount} image(s) portent déjà le même nom. Voulez-vous les écraser ?`)) {
-        res = await backofficeApi.uploadMediaBulk(selected, "products", { overwrite: true });
-      }
+      const res = await backofficeApi.uploadMediaBulk(selected, "products");
       const urls = (Array.isArray(res?.files) ? res.files : [])
         .filter((item) => item?.success && item?.file?.url)
         .map((item) => item.file.url);

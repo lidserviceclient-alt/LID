@@ -5,7 +5,7 @@ import SectionHeader from "../components/ui/SectionHeader.jsx";
 import Button from "../components/ui/Button.jsx";
 import Select from "../components/ui/Select.jsx";
 import { backofficeApi } from "../services/api.js";
-import { isDuplicateUploadItem } from "../utils/uploadResult.js";
+import { skippedUploadNotice } from "../utils/uploadResult.js";
 
 const folderOptions = [
   { value: "products", label: "Produits" },
@@ -37,7 +37,6 @@ export default function Media() {
 
   const successfulItems = useMemo(() => items.filter((item) => item?.success && item?.file?.url), [items]);
   const mediaItems = Array.isArray(mediaPage?.content) ? mediaPage.content : [];
-  const isDuplicateError = isDuplicateUploadItem;
 
   const loadMedia = async (nextPage = page) => {
     setLoading(true);
@@ -70,15 +69,12 @@ export default function Media() {
     setUploading(true);
     setError("");
     try {
+      // Un fichier déjà présent sous le même nom est remplacé par l'API (pas de confirmation)
       const response = await backofficeApi.uploadMediaBulk(selected, folder);
-      let nextItems = Array.isArray(response?.files) ? response.files : [];
-      const duplicateCount = nextItems.filter(isDuplicateError).length;
-      if (duplicateCount > 0 && window.confirm(`${duplicateCount} image(s) portent déjà le même nom. Voulez-vous les écraser ?`)) {
-        const retryResponse = await backofficeApi.uploadMediaBulk(selected, folder, { overwrite: true });
-        nextItems = Array.isArray(retryResponse?.files) ? retryResponse.files : [];
-      }
-      setItems(nextItems);
+      setItems(Array.isArray(response?.files) ? response.files : []);
       await loadMedia(0);
+      const notice = skippedUploadNotice(response);
+      if (notice) setError(notice);
     } catch (err) {
       setError(err?.message || "Upload impossible.");
     } finally {
