@@ -19,6 +19,11 @@ import { guessZoneCode, preselectableZone, readStoredZone, storeZone, useShippin
 import { ShippingBreakdown, ShippingZoneSelect, ZoneVerification } from '@/components/shipping/ShippingZone';
 import { useScrollLock } from '@/hooks/useScrollLock';
 
+// Carte bancaire momentanément indisponible : passer à true pour la réactiver (onglet + sélection).
+// Le moyen par défaut est DEFAULT_PAYMENT_METHOD (Wave) ; à changer si la carte redevient le défaut.
+const CARD_PAYMENT_ENABLED = false;
+const DEFAULT_PAYMENT_METHOD = 'wave';
+
 const formatMoney = (value) => {
   const num = Number(value);
   if (!Number.isFinite(num)) return "0";
@@ -56,7 +61,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     phone: '',
     address: '',
     city: '',
-    paymentMethod: 'card', // 'card' (page securisee du prestataire) | 'mobile' | 'wave'
+    paymentMethod: DEFAULT_PAYMENT_METHOD, // 'card' (page securisee du prestataire, voir CARD_PAYMENT_ENABLED) | 'mobile' | 'wave'
     mobilePhone: ''
   });
 
@@ -428,6 +433,8 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
   };
 
   const setPaymentMethod = (method) => {
+    // Carte indisponible : jamais sélectionnable (ni clic, ni état restauré)
+    if (method === 'card' && !CARD_PAYMENT_ENABLED) return;
     setFormData((prev) => {
       if (method === 'mobile' || method === 'wave') {
         return {
@@ -464,6 +471,8 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
         : (liveQuote.shippingUnavailableReason || "Livraison non disponible pour cette adresse."));
       return;
     }
+    // Wave est le défaut : son numéro reprend le téléphone de livraison tant qu'il n'est pas saisi
+    setFormData((prev) => (prev.mobilePhone ? prev : { ...prev, mobilePhone: prev.phone }));
     setStep(2);
   };
 
@@ -490,6 +499,12 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
     }
     if (liveQuote && liveQuote.shippingAvailable === false) {
       toast.error(liveQuote.shippingUnavailableReason || "Livraison non disponible pour cette adresse.");
+      return;
+    }
+    // Carte désactivée : le moyen Wave ne doit jamais partir avec un numéro vide ou un mauvais onglet
+    if (!CARD_PAYMENT_ENABLED && formData.paymentMethod === 'card') {
+      setFormData((prev) => ({ ...prev, paymentMethod: DEFAULT_PAYMENT_METHOD }));
+      toast.error("Carte bancaire indisponible pour le moment. Paiement par Wave sélectionné.");
       return;
     }
 
@@ -883,17 +898,20 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
                       {/* Onglets */}
                       <div className="grid grid-cols-3 gap-2">
                         {[
-                          { key: 'card', icon: CreditCard, label: 'Carte bancaire' },
+                          { key: 'card', icon: CreditCard, label: 'Carte bancaire', disabled: !CARD_PAYMENT_ENABLED },
                           { key: 'mobile', icon: Smartphone, label: 'Mobile Money' },
                           { key: 'wave', icon: Smartphone, label: 'Wave' },
-                        ].map(({ key, icon: Icon, label }) => (
-                          <button key={key} type="button" onClick={() => setPaymentMethod(key)}
-                            className={cn("flex items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 font-semibold text-sm transition-all",
-                              formData.paymentMethod === key
-                                ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-400"
-                                : "border-neutral-200 dark:border-neutral-700 text-neutral-500 hover:border-neutral-300"
+                        ].map(({ key, icon: Icon, label, disabled = false }) => (
+                          <button key={key} type="button" disabled={disabled} aria-disabled={disabled || undefined} onClick={() => setPaymentMethod(key)}
+                            className={cn("flex flex-wrap items-center justify-center gap-2 py-3 px-4 rounded-xl border-2 font-semibold text-sm transition-all",
+                              disabled
+                                ? "border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-600 opacity-60 cursor-not-allowed"
+                                : formData.paymentMethod === key
+                                  ? "border-orange-500 bg-orange-50 dark:bg-orange-900/20 text-orange-700 dark:text-orange-400"
+                                  : "border-neutral-200 dark:border-neutral-700 text-neutral-500 hover:border-neutral-300"
                             )}>
                             <Icon size={16} /> {label}
+                            {disabled && <span className="w-full text-center text-[11px] font-normal">Indisponible pour le moment</span>}
                           </button>
                         ))}
                       </div>
