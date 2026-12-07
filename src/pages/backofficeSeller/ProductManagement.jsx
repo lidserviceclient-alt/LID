@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Papa from 'papaparse';
 import { bulkArchiveMyProducts, createMyProduct, deleteMyProduct, listMyProducts, updateMyProduct } from '@/services/partnerBackofficeProductService';
 import { usePartnerBackofficeBootstrap } from '@/features/partnerBackoffice/PartnerBackofficeBootstrapContext';
-import { uploadFile } from '@/services/fileStorageService';
+import { uploadFile, uploadErrorMessage } from '@/services/fileStorageService';
 import { PartnerLogisticsNotice } from '@/components/partner/PartnerLogistics';
 import { WEIGHT_MAX_KG, WEIGHT_QUOTE_THRESHOLD_KG, isQuoteOnRequestWeight, weightEquivalent, weightFieldFromGrams, weightInputError, weightInputToGrams, weightPayload } from '@/utils/productWeight';
 
@@ -295,21 +295,13 @@ export default function ProductManagement() {
     if (!file || uploadingProductImage) return;
     setUploadingProductImage(true);
     try {
-      let res;
-      try {
-        res = await uploadFile(file, { folder: "partners/products" });
-      } catch (error) {
-        const message = error?.response?.data?.message || error?.message || "";
-        if (!message.toLowerCase().includes("existe déjà") || !window.confirm(`${message}\n\nVoulez-vous écraser cette image ?`)) {
-          throw error;
-        }
-        res = await uploadFile(file, { folder: "partners/products", overwrite: true });
-      }
+      // Même nom déjà envoyé : l'API remplace l'image et renvoie une URL versionnée (aperçu à jour)
+      const res = await uploadFile(file, { folder: "partners/products" });
       const url = `${res?.url || ""}`.trim();
       if (!url) throw new Error("Upload terminé, mais URL manquante.");
       setProductImageUrl(url);
     } catch (error) {
-      alert(error?.response?.data?.message || error?.message || "Upload de l'image impossible.");
+      alert(uploadErrorMessage(error, "Upload de l'image impossible."));
     } finally {
       setUploadingProductImage(false);
     }

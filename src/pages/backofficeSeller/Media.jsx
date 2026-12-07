@@ -1,7 +1,7 @@
 import PageSEO from "@/components/PageSEO";
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, Image as ImageIcon, Search, Trash2, Upload } from 'lucide-react';
-import { deleteFile, listMedia, uploadFiles } from '@/services/fileStorageService';
+import { deleteFile, failedUploadsMessage, listMedia, uploadErrorMessage, uploadFiles } from '@/services/fileStorageService';
 
 const folders = [
   { value: 'partners/products', label: 'Produits' },
@@ -23,7 +23,6 @@ export default function SellerMedia() {
   const [copiedUrl, setCopiedUrl] = useState('');
 
   const mediaItems = Array.isArray(mediaPage?.content) ? mediaPage.content : [];
-  const isDuplicateError = (item) => `${item?.errorMessage || ''}`.toLowerCase().includes('existe déjà');
 
   const loadMedia = async (nextPage = page, { force = false } = {}) => {
     setLoading(true);
@@ -55,15 +54,13 @@ export default function SellerMedia() {
     setUploading(true);
     setError('');
     try {
+      // Un fichier déjà présent sous le même nom est remplacé par l'API (pas de confirmation)
       const response = await uploadFiles(selected, { folder });
-      const filesResult = Array.isArray(response?.files) ? response.files : [];
-      const duplicateCount = filesResult.filter(isDuplicateError).length;
-      if (duplicateCount > 0 && window.confirm(`${duplicateCount} image(s) portent déjà le même nom. Voulez-vous les écraser ?`)) {
-        await uploadFiles(selected, { folder, overwrite: true });
-      }
       await loadMedia(0, { force: true });
+      const failed = failedUploadsMessage(response);
+      if (failed) setError(failed);
     } catch (err) {
-      setError(err?.response?.data?.message || err?.message || 'Upload impossible.');
+      setError(uploadErrorMessage(err, 'Upload impossible.'));
     } finally {
       setUploading(false);
     }

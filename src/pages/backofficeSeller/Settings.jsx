@@ -17,7 +17,7 @@ import {
 import { motion } from 'framer-motion';
 import { updateMyPartnerPreferences } from '@/services/partnerBackofficePreferencesService';
 import { getMyPartnerSettingsCollection, updateMyPartnerSettings } from '@/services/partnerBackofficeSettingsService';
-import { uploadFile } from '@/services/fileStorageService';
+import { uploadFile, uploadErrorMessage } from '@/services/fileStorageService';
 import { usePartnerBackofficeBootstrap } from '@/features/partnerBackoffice/PartnerBackofficeBootstrapContext';
 import { PartnerLogisticsPanel } from '@/components/partner/PartnerLogistics';
 import { friendlyErrorMessage } from '@/utils/errorMessages';
@@ -239,22 +239,13 @@ export default function Settings() {
     setErrorMsg("");
     setUploadingLogo(true);
     try {
-      let res;
-      try {
-        res = await uploadFile(file, { folder: "partners" });
-      } catch (e) {
-        const message = e?.response?.data?.message || e?.message || "";
-        if (!message.toLowerCase().includes("existe déjà") || !window.confirm(`${message}\n\nVoulez-vous écraser cette image ?`)) {
-          throw e;
-        }
-        res = await uploadFile(file, { folder: "partners", overwrite: true });
-      }
+      const res = await uploadFile(file, { folder: "partners" });
       const url = res?.url || "";
       if (url) {
         setSettings((p) => ({ ...p, logoUrl: url }));
       }
     } catch (e) {
-      setErrorMsg(e?.response?.data?.message || "Upload du logo impossible.");
+      setErrorMsg(uploadErrorMessage(e, "Upload du logo impossible."));
     } finally {
       setUploadingLogo(false);
     }
@@ -265,22 +256,13 @@ export default function Settings() {
     setErrorMsg("");
     setUploadingBanner(true);
     try {
-      let res;
-      try {
-        res = await uploadFile(file, { folder: "partners" });
-      } catch (e) {
-        const message = e?.response?.data?.message || e?.message || "";
-        if (!message.toLowerCase().includes("existe déjà") || !window.confirm(`${message}\n\nVoulez-vous écraser cette image ?`)) {
-          throw e;
-        }
-        res = await uploadFile(file, { folder: "partners", overwrite: true });
-      }
+      const res = await uploadFile(file, { folder: "partners" });
       const url = res?.url || "";
       if (url) {
         setSettings((p) => ({ ...p, backgroundUrl: url }));
       }
     } catch (e) {
-      setErrorMsg(e?.response?.data?.message || "Upload de la bannière impossible.");
+      setErrorMsg(uploadErrorMessage(e, "Upload de la bannière impossible."));
     } finally {
       setUploadingBanner(false);
     }

@@ -577,18 +577,10 @@ export default function Seller() {
 
   const handleUploadedAsset = async (field, file) => {
     if (!file) return;
-    let upload;
-    try {
-      upload = await uploadFile(file, { folder: "partners" });
-    } catch (error) {
-      const message = error?.response?.data?.message || error?.message || "";
-      if (!message.toLowerCase().includes("existe déjà") || !window.confirm(`${message}\n\nVoulez-vous écraser cette image ?`)) {
-        throw error;
-      }
-      upload = await uploadFile(file, { folder: "partners", overwrite: true });
-    }
+    // Même nom déjà envoyé : l'API remplace le fichier ; son URL versionnée (?v=...) rafraîchit l'aperçu
+    const upload = await uploadFile(file, { folder: "partners" });
     const path = `${upload?.path || ""}`.trim();
-    const previewUrl = buildCdnPreviewUrl(upload?.cdnBaseUrl, path) || `${upload?.url || ""}`.trim();
+    const previewUrl = `${upload?.url || ""}`.trim() || buildCdnPreviewUrl(upload?.cdnBaseUrl, path);
     if (!path || !previewUrl) {
       throw new Error("Réponse d'upload invalide.");
     }
