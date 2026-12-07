@@ -32,7 +32,27 @@ const TECHNICAL_PATTERNS = [
   /^\s*[{[]/,
   /[?&]merchantId=/i,
   /\bLID-[0-9A-F]{8,}/i,
+  // Messages bruts de désérialisation JSON (Jackson) : « JSON parse error: Cannot map `null` into type `boolean`… »
+  /json parse error|cannot (map|deserialize|construct|coerce)|deserializationfeature|FAIL_ON_|`\w+`/i,
 ];
+
+/** Code renvoyé par l'API quand le corps JSON est illisible (champ manquant, null ou mal formé). */
+export const INVALID_REQUEST_BODY = 'INVALID_REQUEST_BODY';
+
+const INVALID_PARAMS_MESSAGE = 'Certains paramètres sont invalides. Vérifiez les informations saisies puis réessayez.';
+
+/**
+ * Message métier pour une requête refusée en 400 : champ en cause (libellé lisible si fourni) quand l'API le précise.
+ * @param {*} data corps d'erreur de l'API ({ errorKey, errorDetails, errorMessage })
+ * @param {Record<string, string>} [fieldLabels] libellés métier par nom de champ (ex. { mainCategoryId: 'Catégorie principale' })
+ */
+function invalidParamsMessage(data, fieldLabels = {}) {
+  const field = Array.isArray(data?.errorDetails) ? `${data.errorDetails[0] ?? ''}`.trim() : '';
+  if (!field) return INVALID_PARAMS_MESSAGE;
+  const rootField = field.split(/[.[]/)[0];
+  const label = fieldLabels[field] || fieldLabels[rootField] || field;
+  return `Certains paramètres sont invalides : le champ « ${label} » est manquant ou mal formé. Vérifiez la saisie puis réessayez.`;
+}
 
 export function isTechnicalMessage(message) {
   const text = `${message ?? ''}`.trim();
@@ -59,10 +79,11 @@ function notFoundMessage(rawMessage) {
  * Convertit n'importe quelle erreur (axios, Error, string) en message français affichable.
  * @param {*} err erreur capturée
  * @param {string} fallback message par défaut (contexte métier) si rien de mieux
- * @param {{ allowServerMessage?: boolean }} [options] autorise le message serveur s'il n'est pas technique (4xx)
+ * @param {{ allowServerMessage?: boolean, fieldLabels?: Record<string, string> }} [options] autorise le message
+ *   serveur s'il n'est pas technique (4xx) ; libellés métier des champs pour les 400 « corps invalide »
  */
 export function friendlyErrorMessage(err, fallback = 'Une erreur est survenue. Veuillez réessayer.', options = {}) {
-  const { allowServerMessage = true } = options;
+  const { allowServerMessage = true, fieldLabels } = options;
   const status = err?.response?.status ?? err?.status;
   const data = err?.response?.data;
   const serverMessage =
@@ -82,9 +103,12 @@ export function friendlyErrorMessage(err, fallback = 'Une erreur est survenue. V
   if (!err?.response && (err?.request || err?.code === 'ERR_NETWORK' || /network\s*error|failed to fetch/i.test(rawMessage))) {
     return 'Connexion impossible. Vérifiez votre connexion internet et réessayez.';
   }
+  if (status === 400 && data?.errorKey === INVALID_REQUEST_BODY) return invalidParamsMessage(data, fieldLabels);
   if (allowServerMessage && status >= 400 && status < 500 && serverMessage && !isTechnicalMessage(serverMessage)) {
     return `${serverMessage}`.trim();
   }
+  // 400 au message technique (ancienne API, désérialisation…) : jamais le message brut, toujours un message métier.
+  if (status === 400 && serverMessage) return invalidParamsMessage(data, fieldLabels);
   return fallback;
 }
 

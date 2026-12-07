@@ -20,6 +20,52 @@ import { getMyPartnerSettingsCollection, updateMyPartnerSettings } from '@/servi
 import { uploadFile } from '@/services/fileStorageService';
 import { usePartnerBackofficeBootstrap } from '@/features/partnerBackoffice/PartnerBackofficeBootstrapContext';
 import { PartnerLogisticsPanel } from '@/components/partner/PartnerLogistics';
+import { friendlyErrorMessage } from '@/utils/errorMessages';
+
+// Seuil d'alerte de stock par défaut (identique à l'API) quand la préférence n'est pas encore renseignée.
+const DEFAULT_STOCK_THRESHOLD = 5;
+
+// Libellés métier des champs, pour expliquer un refus 400 (« le champ … est manquant ou mal formé »).
+const FIELD_LABELS = {
+  firstName: 'Prénom',
+  lastName: 'Nom',
+  phoneNumber: 'Téléphone',
+  shopName: 'Nom de la boutique',
+  shopDescription: 'Description courte',
+  description: 'Description complète',
+  logoUrl: 'Logo',
+  backgroundUrl: 'Bannière de couverture',
+  headOfficeAddress: 'Adresse physique',
+  city: 'Ville',
+  country: 'Pays',
+  mainCategoryId: 'Catégorie principale',
+  stockThreshold: "Seuil d'alerte de stock",
+  websiteUrl: 'Site Web',
+  instagramHandle: 'Instagram',
+  facebookPage: 'Facebook',
+  openingHoursJson: 'Horaires',
+};
+
+const saveErrorMessage = (e, fallback) => friendlyErrorMessage(e, fallback, { fieldLabels: FIELD_LABELS });
+
+/** Seuil entier ≥ 1, valeur par défaut si absent ou invalide. */
+const toStockThreshold = (value) => {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n >= 1 ? n : DEFAULT_STOCK_THRESHOLD;
+};
+
+/** Identifiant de catégorie valide (entier > 0) ou null. */
+const toCategoryId = (value) => {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : null;
+};
+
+/**
+ * Mise à jour partielle : seuls les champs renseignés sont envoyés (un champ absent conserve sa valeur côté API).
+ * Jamais de null, et jamais les champs calculés par l'API (contractUpToDate, verifiedWithOverride, statut…).
+ */
+const compactPayload = (payload) =>
+  Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== null && v !== undefined && v !== ''));
 
 export default function Settings() {
   const bootstrap = usePartnerBackofficeBootstrap();
@@ -47,11 +93,11 @@ export default function Settings() {
     description: "",
     logoUrl: "",
     backgroundUrl: "",
-    mainCategoryId: 1,
+    mainCategoryId: null,
   });
 
   const [prefs, setPrefs] = useState({
-    stockThreshold: 5,
+    stockThreshold: DEFAULT_STOCK_THRESHOLD,
     websiteUrl: "",
     instagramHandle: "",
     facebookPage: "",
@@ -88,11 +134,11 @@ export default function Settings() {
         description: s?.description || "",
         logoUrl: s?.logoUrl || "",
         backgroundUrl: s?.backgroundUrl || "",
-        mainCategoryId: s?.mainCategoryId || 1,
+        mainCategoryId: toCategoryId(s?.mainCategoryId),
       }));
 
       setPrefs({
-        stockThreshold: Number(p?.stockThreshold || 5),
+        stockThreshold: toStockThreshold(p?.stockThreshold),
         websiteUrl: p?.websiteUrl || "",
         instagramHandle: p?.instagramHandle || "",
         facebookPage: p?.facebookPage || "",
@@ -127,7 +173,7 @@ export default function Settings() {
       const collection = await getMyPartnerSettingsCollection();
       applySettingsCollection(collection);
     } catch (e) {
-      setErrorMsg(e?.response?.data?.message || "Impossible de charger les paramètres.");
+      setErrorMsg(friendlyErrorMessage(e, "Impossible de charger les paramètres."));
     } finally {
       setLoadingPage(false);
     }
@@ -157,23 +203,22 @@ export default function Settings() {
     setLoading(true);
     setErrorMsg("");
     try {
-      await updateMyPartnerSettings({
-        partnerId: settings.partnerId || null,
-        firstName: settings.firstName || null,
-        lastName: settings.lastName || null,
-        phoneNumber: settings.phoneNumber || null,
-        shopName: settings.shopName || null,
-        shopDescription: settings.shopDescription || null,
-        description: settings.description || null,
-        logoUrl: settings.logoUrl || null,
-        backgroundUrl: settings.backgroundUrl || null,
-        headOfficeAddress: settings.headOfficeAddress || null,
-        city: settings.city || null,
-        country: settings.country || null,
-        mainCategoryId: settings.mainCategoryId || 1,
-      });
+      await updateMyPartnerSettings(compactPayload({
+        firstName: settings.firstName,
+        lastName: settings.lastName,
+        phoneNumber: settings.phoneNumber,
+        shopName: settings.shopName,
+        shopDescription: settings.shopDescription,
+        description: settings.description,
+        logoUrl: settings.logoUrl,
+        backgroundUrl: settings.backgroundUrl,
+        headOfficeAddress: settings.headOfficeAddress,
+        city: settings.city,
+        country: settings.country,
+        mainCategoryId: toCategoryId(settings.mainCategoryId),
+      }));
       await updateMyPartnerPreferences({
-        stockThreshold: Math.max(1, Number(prefs.stockThreshold || 5)),
+        stockThreshold: toStockThreshold(prefs.stockThreshold),
         websiteUrl: prefs.websiteUrl || null,
         instagramHandle: prefs.instagramHandle || null,
         facebookPage: prefs.facebookPage || null,
@@ -183,7 +228,7 @@ export default function Settings() {
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
     } catch (e) {
-      setErrorMsg(e?.response?.data?.message || "Échec de l'enregistrement.");
+      setErrorMsg(saveErrorMessage(e, "Échec de l'enregistrement. Veuillez réessayer."));
     } finally {
       setLoading(false);
     }
@@ -375,7 +420,7 @@ export default function Settings() {
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Catégorie principale</label>
               <select
-                value={settings.mainCategoryId}
+                value={settings.mainCategoryId ?? ""}
                 onChange={(e) => setSettings((p) => ({ ...p, mainCategoryId: Number(e.target.value) || p.mainCategoryId }))}
                 className="w-full px-4 py-2 border border-gray-200 rounded-lg bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
               >
