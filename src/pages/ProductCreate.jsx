@@ -10,6 +10,8 @@ import Toggle from "../components/ui/Toggle";
 import { backofficeApi } from "../services/api";
 import { useCategoriesResolver } from "../resolvers/categoriesResolver.js";
 import { isDuplicateUploadItem, emptyUploadMessage, skippedUploadNotice } from "../utils/uploadResult.js";
+import ProductWeightField from "../components/products/ProductWeightField.jsx";
+import { weightInputError, weightPayload } from "../utils/productWeight.js";
 
 const parseSecondaryImageUrls = (raw) =>
   `${raw ?? ""}`
@@ -37,7 +39,8 @@ export default function ProductCreate() {
     secondaryImageUrls: "",
     brand: "",
     price: "",
-    weightGrams: "",
+    weight: "",
+    weightUnit: "KG",
     lengthCm: "",
     widthCm: "",
     heightCm: "",
@@ -136,6 +139,11 @@ export default function ProductCreate() {
         throw new Error("Veuillez renseigner un prix valide.");
       }
 
+      const weightError = weightInputError(formData.weight, formData.weightUnit);
+      if (weightError) {
+        throw new Error(`Poids : ${weightError}`);
+      }
+
       const stock = formData.stock === "" || formData.stock === null || formData.stock === undefined ? null : Number(formData.stock);
       if (stock !== null && !Number.isFinite(stock)) {
         throw new Error("Veuillez renseigner un stock valide.");
@@ -150,7 +158,7 @@ export default function ProductCreate() {
         secondaryImageUrls: parseSecondaryImageUrls(formData.secondaryImageUrls),
         brand: formData.brand || null,
         price,
-        weightGrams: formData.weightGrams === "" ? null : Math.trunc(Number(formData.weightGrams)),
+        ...weightPayload(formData.weight, formData.weightUnit),
         lengthCm: formData.lengthCm === "" ? null : Number(formData.lengthCm),
         widthCm: formData.widthCm === "" ? null : Number(formData.widthCm),
         heightCm: formData.heightCm === "" ? null : Number(formData.heightCm),
@@ -356,10 +364,12 @@ export default function ProductCreate() {
             </div>
             
             <div className="mb-6 grid gap-4 md:grid-cols-4">
-              <div className="space-y-2">
-                <Label htmlFor="weightGrams">Poids (g, optionnel)</Label>
-                <Input id="weightGrams" name="weightGrams" type="number" min="0" step="1" placeholder="Ex : 500" value={formData.weightGrams} onChange={handleChange} />
-              </div>
+              <ProductWeightField
+                id="productWeight"
+                value={formData.weight}
+                unit={formData.weightUnit}
+                onChange={({ value, unit }) => setFormData((prev) => ({ ...prev, weight: value, weightUnit: unit }))}
+              />
               <div className="space-y-2">
                 <Label htmlFor="lengthCm">Longueur (cm)</Label>
                 <Input id="lengthCm" name="lengthCm" type="number" min="0" step="0.1" value={formData.lengthCm} onChange={handleChange} />

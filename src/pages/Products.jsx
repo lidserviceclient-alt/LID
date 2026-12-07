@@ -16,6 +16,8 @@ import { backofficeApi } from "../services/api.js";
 import { LogisticsModeBadge, ProductLogisticsModeSection } from "../components/logistics/LogisticsMode.jsx";
 import useDebouncedValue from "../hooks/useDebouncedValue.js";
 import { isDuplicateUploadItem, emptyUploadMessage, skippedUploadNotice } from "../utils/uploadResult.js";
+import ProductWeightField from "../components/products/ProductWeightField.jsx";
+import { weightFieldFromGrams, weightInputError, weightPayload } from "../utils/productWeight.js";
 
 const formatCurrency = (value) => {
   if (value === null || value === undefined) return "-";
@@ -122,6 +124,8 @@ export default function Products() {
     secondaryImageUrls: "",
     price: 0,
     stock: 0,
+    weight: "",
+    weightUnit: "KG",
     status: "ACTIF",
     isFeatured: false,
     isBestSeller: false
@@ -310,6 +314,9 @@ export default function Products() {
       secondaryImageUrls: Array.isArray(product.secondaryImageUrls) ? product.secondaryImageUrls.join("|") : "",
       price: product.price ?? 0,
       stock: Number.isFinite(product.stock) ? product.stock : 0,
+      // Poids rechargé dans une unité lisible : g sous 1 kg, sinon kg
+      weight: weightFieldFromGrams(product.weightGrams).value,
+      weightUnit: weightFieldFromGrams(product.weightGrams).unit,
       status: product.status || "ACTIF",
       isFeatured: Boolean(product?.isFeatured),
       isBestSeller: Boolean(product?.isBestSeller)
@@ -349,6 +356,12 @@ export default function Products() {
 
     if (!currentProduct) return;
 
+    const weightError = weightInputError(formData.weight, formData.weightUnit);
+    if (weightError) {
+      setError(`Poids : ${weightError}`);
+      return;
+    }
+
     try {
       const payload = {
         name: formData.name,
@@ -360,7 +373,9 @@ export default function Products() {
         mainImageUrl: `${formData.mainImageUrl ?? ""}`,
         secondaryImageUrls: parseSecondaryImageUrls(formData.secondaryImageUrls),
         isFeatured: Boolean(formData.isFeatured),
-        isBestSeller: Boolean(formData.isBestSeller)
+        isBestSeller: Boolean(formData.isBestSeller),
+        // Vide = poids inchangé ; sinon converti en grammes par le serveur
+        ...weightPayload(formData.weight, formData.weightUnit)
       };
 
       await backofficeApi.updateProduct(currentProduct.id, payload);
@@ -1012,6 +1027,13 @@ export default function Products() {
               />
             </div>
           </div>
+
+          <ProductWeightField
+            id="editProductWeight"
+            value={formData.weight}
+            unit={formData.weightUnit}
+            onChange={({ value, unit }) => setFormData((prev) => ({ ...prev, weight: value, weightUnit: unit }))}
+          />
 
           <div className="space-y-2">
             <Label htmlFor="status">Statut</Label>

@@ -7,6 +7,7 @@ import Select from "../ui/Select.jsx";
 import Label from "../ui/Label.jsx";
 import { backofficeApi } from "../../services/api.js";
 import { isDuplicateUploadItem, emptyUploadMessage, skippedUploadNotice } from "../../utils/uploadResult.js";
+import { weightInputError, weightPayload } from "../../utils/productWeight.js";
 
 const MAX_SECONDARY_IMAGES = 5;
 
@@ -160,9 +161,9 @@ function buildTemplate(categories) {
   const firstCategory = Array.isArray(categories) && categories.length > 0
     ? (categories[0].slug || categories[0].id)
     : "categorie-exemple";
-  return `referenceProduitPartenaire;name;description;categorySlug;price;stock;brand;mainImageUrl;secondaryImageUrls;isFeatured;isBestSeller
-REF-001;Produit A;Description A;${firstCategory};15000;10;Marque A;https://cdn.exemple.com/prod-a-main.jpg;https://cdn.exemple.com/prod-a-1.jpg|https://cdn.exemple.com/prod-a-2.jpg;1;0
-REF-002;Produit B;;${firstCategory};25000;5;Marque B;https://cdn.exemple.com/prod-b-main.jpg;;0;1`;
+  return `referenceProduitPartenaire;name;description;categorySlug;price;stock;brand;mainImageUrl;secondaryImageUrls;isFeatured;isBestSeller;weight;weightUnit
+REF-001;Produit A;Description A;${firstCategory};15000;10;Marque A;https://cdn.exemple.com/prod-a-main.jpg;https://cdn.exemple.com/prod-a-1.jpg|https://cdn.exemple.com/prod-a-2.jpg;1;0;1,5;kg
+REF-002;Produit B;;${firstCategory};25000;5;Marque B;https://cdn.exemple.com/prod-b-main.jpg;;0;1;250;g`;
 }
 
 function parseSecondaryImageUrls(raw) {
@@ -193,7 +194,20 @@ function toBulkPayload(row) {
     secondaryImageUrls: secondaryImageUrls.length ? secondaryImageUrls : undefined,
     isFeatured: Boolean(row.isFeatured),
     isBestSeller: Boolean(row.isBestSeller),
+    // Poids optionnel : converti en grammes par le serveur (kg par defaut)
+    ...weightPayload(row.weight, normalizeWeightUnit(row.weightUnit)),
   };
+}
+
+/** Unite de poids d'une ligne importee : "g" / "G" / "grammes" -> G, sinon KG. */
+function normalizeWeightUnit(raw) {
+  const v = `${raw ?? ""}`.trim().toLowerCase();
+  return v === "g" || v.startsWith("gramme") ? "G" : "KG";
+}
+
+function isKnownWeightUnit(raw) {
+  const v = `${raw ?? ""}`.trim().toLowerCase();
+  return !v || ["kg", "g", "kilogramme", "kilogrammes", "gramme", "grammes"].includes(v);
 }
 
 export default function BulkProductImportModal({
@@ -269,6 +283,10 @@ export default function BulkProductImportModal({
     if (parseSecondaryImageUrls(row.secondaryImageUrls).length > MAX_SECONDARY_IMAGES) {
       errs.secondaryImageUrls = `Maximum ${MAX_SECONDARY_IMAGES} images secondaires`;
     }
+    const weightError = isKnownWeightUnit(row.weightUnit)
+      ? weightInputError(row.weight, normalizeWeightUnit(row.weightUnit))
+      : "Unité de poids : kg ou g";
+    if (weightError) errs.weight = weightError;
     return errs;
   };
 
@@ -351,6 +369,8 @@ export default function BulkProductImportModal({
     const idxSecondaryImages = colIndexAny(["secondaryimageurls", "secondary_image_urls", "secondaryimages", "images"], 8);
     const idxFeatured = colIndexAny(["isfeatured", "featured", "mis_en_avant", "misenavant"], 9);
     const idxBestSeller = colIndexAny(["isbestseller", "bestseller", "best_seller", "meilleur_vente", "meilleurvente"], 10);
+    const idxWeight = colIndexAny(["weight", "poids"], -1);
+    const idxWeightUnit = colIndexAny(["weightunit", "weight_unit", "unitepoids", "unite_poids", "unite"], -1);
     const start = hasHeader ? 1 : 0;
     if (hasHeader) {
       const missing = [];
@@ -392,6 +412,8 @@ export default function BulkProductImportModal({
       const secondaryImageUrls = idxSecondaryImages >= 0 ? cells[idxSecondaryImages] : "";
       const featuredRaw = idxFeatured >= 0 ? cells[idxFeatured] : "";
       const bestSellerRaw = idxBestSeller >= 0 ? cells[idxBestSeller] : "";
+      const weightRaw = idxWeight >= 0 ? cells[idxWeight] : "";
+      const weightUnitRaw = idxWeightUnit >= 0 ? cells[idxWeightUnit] : "";
 
       const categoryKey = `${catRaw || ""}`.trim()
         ? catRaw
@@ -411,6 +433,8 @@ export default function BulkProductImportModal({
         secondaryImageUrls,
         isFeatured: normalizeBoolean(featuredRaw),
         isBestSeller: normalizeBoolean(bestSellerRaw),
+        weight: weightRaw,
+        weightUnit: weightUnitRaw,
       });
     }
     if (nextRows.length === 0) return { nextRows: [], parseError: "Aucune ligne produit trouvée." };
@@ -570,6 +594,7 @@ export default function BulkProductImportModal({
                 - Catégorie: utiliser l’ID, le slug ou le nom (une seule catégorie).
                 - Images secondaires: séparer les URLs avec `|` (ou `,` / `;`).
                 - EAN: généré automatiquement si vide.
+                - Poids (optionnel) : colonnes weight (ex. 1,5 ou 250) et weightUnit (kg ou g, kg par défaut), jusqu’à 1000 kg ; au-delà de 10 kg, la livraison est sur devis.
               </div>
               <div className="flex justify-end">
                 <Button variant="outline" size="sm" onClick={importFromText} disabled={isSubmitting}>
@@ -727,6 +752,7 @@ export default function BulkProductImportModal({
                           placeholder="0"
                         />
                         {errs.stock ? <div className="mt-1 text-xs text-destructive">{errs.stock}</div> : null}
+                        {errs.weight ? <div className="mt-1 text-xs text-destructive">Poids : {errs.weight}</div> : null}
                       </td>
                       <td className="p-2">
                         <Input
