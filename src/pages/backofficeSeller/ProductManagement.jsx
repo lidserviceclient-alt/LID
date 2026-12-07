@@ -7,6 +7,7 @@ import { createMyProduct, deleteMyProduct, listMyProducts, updateMyProduct } fro
 import { usePartnerBackofficeBootstrap } from '@/features/partnerBackoffice/PartnerBackofficeBootstrapContext';
 import { uploadFile } from '@/services/fileStorageService';
 import { PartnerLogisticsNotice } from '@/components/partner/PartnerLogistics';
+import { WEIGHT_MAX_KG, WEIGHT_QUOTE_THRESHOLD_KG, isQuoteOnRequestWeight, weightEquivalent, weightFieldFromGrams, weightInputError, weightInputToGrams, weightPayload } from '@/utils/productWeight';
 
 const DEFAULT_PRODUCT_IMAGE = "https://images.unsplash.com/photo-1560343090-f0409e92791a?auto=format&fit=crop&w=200&q=80";
 
@@ -53,12 +54,17 @@ export default function ProductManagement() {
   const fileInputRef = useRef(null);
   const productImageInputRef = useRef(null);
   const [productImageUrl, setProductImageUrl] = useState("");
-  // Poids du produit (kg) : frais de livraison par tranche de poids et estimation des frais de ramassage (option B)
-  const [weightKg, setWeightKg] = useState("");
-  const weightGramsFromKg = (value) => {
-    const n = Number(`${value ?? ""}`.replace(",", "."));
-    return Number.isFinite(n) && n > 0 ? Math.round(n * 1000) : undefined;
+  // Poids du produit (saisie libre en kg ou en g, convertie en grammes par le serveur) : frais de livraison par
+  // tranche de poids et estimation des frais de ramassage (option B)
+  const [weightInput, setWeightInput] = useState("");
+  const [weightUnit, setWeightUnit] = useState("KG");
+  const resetWeight = (grams) => {
+    const field = weightFieldFromGrams(grams);
+    setWeightInput(field.value);
+    setWeightUnit(field.unit);
   };
+  const weightError = weightInputError(weightInput, weightUnit);
+  const weightGrams = weightError ? null : weightInputToGrams(weightInput, weightUnit);
   const [uploadingProductImage, setUploadingProductImage] = useState(false);
   const categoryOptions = useMemo(() => {
     const list = Array.isArray(bootstrap?.categoriesCollection?.categories)
@@ -190,7 +196,7 @@ export default function ProductManagement() {
 
   const handleEdit = (product) => {
     setCurrentProduct(product);
-    setWeightKg(product?.weightGrams ? `${Number(product.weightGrams) / 1000}` : "");
+    resetWeight(product?.weightGrams);
     setAutoSku(`${product?.sku || ""}`.trim());
     setProductImageUrl(`${product?.image || ""}`.trim());
     setIsModalOpen(true);
@@ -221,6 +227,7 @@ export default function ProductManagement() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (weightError) return;
     const formData = new FormData(e.target);
     const categoryId = `${formData.get('categoryId') || ""}`.trim();
     const sku = currentProduct?.id ? `${currentProduct?.sku || ""}`.trim() : `${autoSku || generateAutoSku()}`.trim();
@@ -245,7 +252,7 @@ export default function ProductManagement() {
       img: productImageUrl || null,
       mainImageUrl: productImageUrl || null,
       // Vide = inchange (poids par defaut de LID pour un produit sans poids)
-      weightGrams: weightGramsFromKg(weightKg),
+      ...weightPayload(weightInput, weightUnit),
       status: "ACTIF"
     };
 
@@ -259,7 +266,7 @@ export default function ProductManagement() {
     setCurrentProduct(null);
     setAutoSku("");
     setProductImageUrl("");
-    setWeightKg("");
+    resetWeight(null);
   };
 
   const handleProductImageUpload = async (file) => {
@@ -415,7 +422,7 @@ export default function ProductManagement() {
                   setCurrentProduct(null);
                   setAutoSku(generateAutoSku());
                   setProductImageUrl("");
-                  setWeightKg("");
+                  resetWeight(null);
                   setIsModalOpen(true);
                 }}
                 className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors shadow-sm"
@@ -785,24 +792,48 @@ export default function ProductManagement() {
 
                 {/* Regle R4 : mode de livraison et frais annonces avant la mise en vente (accuse non bloquant) */}
                 <div>
-                  <label htmlFor="partner-product-weight" className="block text-sm font-medium text-gray-700 mb-1">Poids du colis (kg)</label>
-                  <input
-                    id="partner-product-weight"
-                    name="weightKg"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={weightKg}
-                    onChange={(e) => setWeightKg(e.target.value)}
-                    className="w-full bg-gray-50 px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-black/5"
-                    placeholder="Ex : 1,5"
-                  />
-                  <p className="mt-1 text-xs text-gray-500">
-                    Emballage compris. Sert au tarif de livraison (jusqu'à 5 kg, 5 à 20 kg, plus de 20 kg) et aux frais de ramassage estimés ci-dessous.
-                  </p>
+                  <label htmlFor="partner-product-weight" className="block text-sm font-medium text-gray-700 mb-1">Poids du colis</label>
+                  <div className="flex gap-2">
+                    <input
+                      id="partner-product-weight"
+                      name="weight"
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={weightInput}
+                      onChange={(e) => setWeightInput(e.target.value)}
+                      aria-invalid={weightError ? "true" : "false"}
+                      aria-describedby="partner-product-weight-help"
+                      className={`w-full bg-gray-50 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-black/5 ${weightError ? "border-red-400" : "border-gray-200"}`}
+                      placeholder={weightUnit === "G" ? "Ex : 250" : "Ex : 1,5"}
+                    />
+                    <select
+                      id="partner-product-weight-unit"
+                      aria-label="Unité du poids"
+                      value={weightUnit}
+                      onChange={(e) => setWeightUnit(e.target.value)}
+                      className="bg-gray-50 px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-black/5"
+                    >
+                      <option value="KG">kg</option>
+                      <option value="G">g</option>
+                    </select>
+                  </div>
+                  <div id="partner-product-weight-help">
+                    {weightError ? (
+                      <p className="mt-1 text-xs text-red-600" role="alert">{weightError}</p>
+                    ) : weightEquivalent(weightInput, weightUnit) ? (
+                      <p className="mt-1 text-xs text-gray-600">{weightEquivalent(weightInput, weightUnit)}</p>
+                    ) : null}
+                    {isQuoteOnRequestWeight(weightInput, weightUnit) ? (
+                      <p className="mt-1 text-xs text-amber-700">Au-delà de {WEIGHT_QUOTE_THRESHOLD_KG} kg, la livraison est sur devis.</p>
+                    ) : null}
+                    <p className="mt-1 text-xs text-gray-500">
+                      Emballage compris, en kg ou en g (virgule acceptée, jusqu'à {WEIGHT_MAX_KG} kg). Sert au tarif de livraison par tranche de poids et aux frais de ramassage estimés ci-dessous.
+                    </p>
+                  </div>
                 </div>
 
-                <PartnerLogisticsNotice articleId={currentProduct?.id} weightGrams={weightGramsFromKg(weightKg) ?? currentProduct?.weightGrams} />
+                <PartnerLogisticsNotice articleId={currentProduct?.id} weightGrams={weightGrams ?? currentProduct?.weightGrams} />
 
                 <div className="pt-4 flex gap-3">
                   <button 
