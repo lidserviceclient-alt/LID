@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Search, Edit2, Trash2, MoreVertical, Package, Image as ImageIcon, DollarSign, Tag, Archive, Upload } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Papa from 'papaparse';
-import { createMyProduct, deleteMyProduct, listMyProducts, updateMyProduct } from '@/services/partnerBackofficeProductService';
+import { bulkArchiveMyProducts, createMyProduct, deleteMyProduct, listMyProducts, updateMyProduct } from '@/services/partnerBackofficeProductService';
 import { usePartnerBackofficeBootstrap } from '@/features/partnerBackoffice/PartnerBackofficeBootstrapContext';
 import { uploadFile } from '@/services/fileStorageService';
 import { PartnerLogisticsNotice } from '@/components/partner/PartnerLogistics';
@@ -18,6 +18,28 @@ const toIntPrice = (value) => {
 };
 
 const formatFcfa = (value) => `${toIntPrice(value).toLocaleString("fr-FR")} FCFA`;
+
+const BULK_ARCHIVE_MAX = 200;
+
+/** Case « tout sélectionner » : état intermédiaire (indeterminate / aria-checked="mixed") si la liste est partiellement cochée. */
+function SelectAllCheckbox({ checked, indeterminate, onChange, disabled, label }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = Boolean(indeterminate) && !checked;
+  }, [checked, indeterminate]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      disabled={disabled}
+      aria-label={label}
+      aria-checked={indeterminate && !checked ? "mixed" : checked}
+      className="h-4 w-4 rounded border-gray-300 accent-black"
+    />
+  );
+}
 
 const normalizeProductRow = (p, categoryById) => ({
   id: p.id,
@@ -377,6 +399,76 @@ export default function ProductManagement() {
     p.category.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  // --- Sélection et archivage en lot (onglet Actifs uniquement) ---
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [isBulkConfirmOpen, setIsBulkConfirmOpen] = useState(false);
+  const [bulkArchiving, setBulkArchiving] = useState(false);
+  const [bulkError, setBulkError] = useState("");
+  const [bulkResult, setBulkResult] = useState(null);
+  const visibleIds = filteredProducts.map((p) => p.id);
+  const selectedCount = selectedIds.size;
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+  const someVisibleSelected = visibleIds.some((id) => selectedIds.has(id));
+
+  // La sélection ne vaut que pour l'onglet et la recherche courants
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [view, searchTerm]);
+
+  const toggleSelectOne = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    setSelectedIds(allVisibleSelected ? new Set() : new Set(visibleIds));
+  };
+
+  const openBulkConfirm = () => {
+    setBulkError("");
+    setIsBulkConfirmOpen(true);
+  };
+
+  const runBulkArchive = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    if (ids.length > BULK_ARCHIVE_MAX) {
+      setBulkError(`Vous ne pouvez pas archiver plus de ${BULK_ARCHIVE_MAX} produits à la fois.`);
+      return;
+    }
+    setBulkArchiving(true);
+    setBulkError("");
+    let result;
+    try {
+      result = await bulkArchiveMyProducts(ids);
+    } catch (error) {
+      const status = error?.response?.status;
+      setBulkError(status === 401 || status === 403
+        ? "Votre session a expiré ou vous n'avez pas le droit d'archiver ces produits. Reconnectez-vous."
+        : error?.response?.data?.errorMessage || error?.response?.data?.message || "L'archivage a échoué. Réessayez.");
+      setBulkArchiving(false);
+      return;
+    }
+    const archived = Array.isArray(result?.archived) ? result.archived.length : 0;
+    const skipped = Array.isArray(result?.skipped) ? result.skipped : [];
+    setBulkResult({
+      summary: `${archived} archivé${archived > 1 ? "s" : ""}, ${skipped.length} ignoré${skipped.length > 1 ? "s" : ""}`,
+      skipped: skipped.map((s) => `#${s.id} : ${s.message || "produit introuvable dans votre boutique"}`),
+    });
+    setSelectedIds(new Set());
+    setIsBulkConfirmOpen(false);
+    setBulkArchiving(false);
+    try {
+      await refresh();
+    } catch (_error) {
+      alert("Les produits ont été archivés, mais la liste n'a pas pu être actualisée. Rechargez la page.");
+    }
+  };
+
   const getStockStatus = (stock) => {
     if (stock === 0) return { label: 'Rupture', color: 'bg-red-100 text-red-800', dot: 'bg-red-500' };
     if (stock <= 5) return { label: 'Critique', color: 'bg-orange-100 text-orange-800', dot: 'bg-orange-500' };
@@ -478,10 +570,74 @@ export default function ProductManagement() {
         </p>
       )}
 
+      {bulkResult && (
+        <div role="status" className="mb-4 flex items-start justify-between gap-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900">
+          <div>
+            <p className="font-medium">{bulkResult.summary}</p>
+            {bulkResult.skipped.length > 0 && (
+              <ul className="mt-1 list-disc pl-5 text-xs text-amber-800">
+                {bulkResult.skipped.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            )}
+          </div>
+          <button type="button" onClick={() => setBulkResult(null)} className="text-xs text-green-800 hover:underline" aria-label="Fermer le résultat de l'archivage">
+            Fermer
+          </button>
+        </div>
+      )}
+
+      {!isArchivedView && selectedCount > 0 && (
+        <div role="region" aria-label="Actions sur la sélection" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm">
+          <span aria-live="polite" className="font-medium text-gray-900">
+            {selectedCount} sélectionné{selectedCount > 1 ? "s" : ""}
+          </span>
+          <button
+            type="button"
+            onClick={openBulkConfirm}
+            disabled={bulkArchiving}
+            className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-3 py-1.5 text-white hover:bg-red-700 disabled:opacity-50"
+          >
+            <Trash2 size={16} />
+            Archiver
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedIds(new Set())}
+            disabled={bulkArchiving}
+            className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+          >
+            Annuler la sélection
+          </button>
+        </div>
+      )}
+
       {/* Product List */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+        {!isArchivedView && visibleIds.length > 0 && (
+          <div className="md:hidden flex items-center gap-2 px-4 pt-4 text-sm text-gray-600">
+            <SelectAllCheckbox
+              checked={allVisibleSelected}
+              indeterminate={someVisibleSelected}
+              onChange={toggleSelectAllVisible}
+              disabled={bulkArchiving}
+              label="Sélectionner tous les produits affichés"
+            />
+            <span>Tout sélectionner</span>
+          </div>
+        )}
         <div className="hidden md:grid grid-cols-12 gap-4 p-4 border-b border-gray-100 bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-          <div className="col-span-5">Produit</div>
+          <div className="col-span-5 flex items-center gap-3">
+            {!isArchivedView && (
+              <SelectAllCheckbox
+                checked={allVisibleSelected}
+                indeterminate={someVisibleSelected}
+                onChange={toggleSelectAllVisible}
+                disabled={bulkArchiving || visibleIds.length === 0}
+                label="Sélectionner tous les produits affichés"
+              />
+            )}
+            Produit
+          </div>
           <div className="col-span-2">Prix</div>
           <div className="col-span-2">Stock</div>
           <div className="col-span-2">Catégorie</div>
@@ -500,6 +656,16 @@ export default function ProductManagement() {
               >
                 {/* Mobile: Header with Image & Name */}
                 <div className="col-span-5 flex items-center gap-4 w-full">
+                  {!isArchivedView && (
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(product.id)}
+                      onChange={() => toggleSelectOne(product.id)}
+                      disabled={bulkArchiving}
+                      aria-label={`Sélectionner le produit ${product.name || product.sku || product.id}`}
+                      className="h-4 w-4 shrink-0 rounded border-gray-300 accent-black"
+                    />
+                  )}
                   <div className="h-12 w-12 rounded-lg bg-gray-100 overflow-hidden shrink-0 border border-gray-200">
                     <img src={product.image || DEFAULT_PRODUCT_IMAGE} alt={product.name} className="h-full w-full object-cover" />
                   </div>
@@ -565,6 +731,42 @@ export default function ProductManagement() {
           )}
         </div>
       </div>
+
+      {/* Confirmation de l'archivage en lot */}
+      {isBulkConfirmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="bulk-archive-title" aria-describedby="bulk-archive-desc" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 id="bulk-archive-title" className="text-lg font-semibold text-gray-900">
+              Archiver {selectedCount} produit{selectedCount > 1 ? "s" : ""} ?
+            </h2>
+            <p id="bulk-archive-desc" className="mt-2 text-sm text-gray-600">
+              Ils ne seront plus visibles en boutique ; les commandes existantes sont conservées. Vous les retrouverez dans l'onglet « Archivés ».
+            </p>
+            {bulkError && (
+              <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{bulkError}</p>
+            )}
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsBulkConfirmOpen(false)}
+                disabled={bulkArchiving}
+                className="rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={runBulkArchive}
+                disabled={bulkArchiving}
+                aria-busy={bulkArchiving}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {bulkArchiving ? "Archivage..." : `Archiver (${selectedCount})`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Add/Edit Modal */}
       <AnimatePresence>

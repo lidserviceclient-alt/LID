@@ -22,3 +22,11 @@ export async function updateMyProduct(id, dto) {
 export async function deleteMyProduct(id) {
   await api.delete(`${BASE}/${id}`);
 }
+
+// Archivage en lot (au plus 200 ids) des produits du partenaire connecte.
+// Reponse : { requested, archived: [id], skipped: [{ id, reason, message }] } ; un id inconnu ou d'un autre vendeur
+// n'est jamais archive et figure dans skipped (reason NOT_FOUND).
+export async function bulkArchiveMyProducts(ids) {
+  const res = await api.post(`${BASE}/bulk-archive`, { ids });
+  return res?.data;
+}
