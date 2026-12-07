@@ -135,7 +135,7 @@ const AddressCard = ({ address, onDelete, onSetDefault, onEdit, zoneName }) => {
       <div className="space-y-1 text-sm text-neutral-600">
         <p className="font-medium text-neutral-900">{address.line1}</p>
         {address.line2 && <p>{address.line2}</p>}
-        <p>{[address.city, address.postalCode].filter(Boolean).join(' ')}</p>
+        {address.city && <p>{address.city}</p>}
         <p>{address.country}</p>
         <p className="text-xs text-neutral-400 mt-2">{address.phoneNumber}</p>
         {hasCoordinates(address) && (
@@ -232,7 +232,6 @@ const EMPTY_ADDRESS_FORM = {
   line1: '',
   line2: '',
   city: '',
-  postalCode: '',
   country: '',
   phoneNumber: '',
   latitude: null,
@@ -298,7 +297,7 @@ const AddressSection = ({ addresses, loading, onCreate, onUpdate, onDelete, onSe
     setForm((prev) => {
       const next = { ...prev, [name]: type === 'checkbox' ? checked : value };
       // Adresse retouchee a la main : la position GPS ne lui correspond plus forcement
-      if (name === 'line1' || name === 'city' || name === 'postalCode') {
+      if (name === 'line1' || name === 'city') {
         next.latitude = null;
         next.longitude = null;
       }
@@ -315,7 +314,6 @@ const AddressSection = ({ addresses, loading, onCreate, onUpdate, onDelete, onSe
         ...prev,
         line1: located.street || prev.line1,
         city: located.city || prev.city,
-        postalCode: located.postalCode || prev.postalCode,
         country: located.country || prev.country,
         latitude: located.latitude,
         longitude: located.longitude
@@ -392,10 +390,6 @@ const AddressSection = ({ addresses, loading, onCreate, onUpdate, onDelete, onSe
           <div className="space-y-1">
             <label className="text-xs font-bold text-neutral-500 uppercase">Ville</label>
             <input required name="city" value={form.city} onChange={handleChange} maxLength={100} className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none" />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-bold text-neutral-500 uppercase">Code postal</label>
-            <input name="postalCode" value={form.postalCode} onChange={handleChange} maxLength={20} className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-sm focus:border-[#6aa200] outline-none" />
           </div>
           <div className="space-y-1">
             <label className="text-xs font-bold text-neutral-500 uppercase">Pays</label>

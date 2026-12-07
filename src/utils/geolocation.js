@@ -32,7 +32,7 @@ export const formatGeolocationError = (error) => {
 
 /**
  * Position actuelle et adresse approchee. Leve une Error dont le message est affichable tel quel.
- * @returns {Promise<{ street: string, city: string, postalCode: string, country: string, latitude: number, longitude: number }>}
+ * @returns {Promise<{ street: string, city: string, country: string, latitude: number, longitude: number }>}
  */
 export const locateCurrentAddress = async () => {
   if (typeof navigator === 'undefined' || !navigator?.geolocation) {
@@ -58,7 +58,6 @@ export const locateCurrentAddress = async () => {
     return {
       street: [addr.house_number, addr.road].filter(Boolean).join(' ') || data?.display_name || '',
       city: addr.city || addr.town || addr.village || '',
-      postalCode: addr.postcode || '',
       country: addr.country || '',
       latitude,
       longitude

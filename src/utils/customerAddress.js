@@ -1,5 +1,6 @@
 // Adresses client : contrat de l'API (CustomerAddressDto) =
-// { id, label, line1, line2, city, country, postalCode, phoneNumber, latitude, longitude, zoneCode, zoneCheckStatus, isDefault }.
+// { id, label, line1, line2, city, country, phoneNumber, latitude, longitude, zoneCode, zoneCheckStatus, isDefault }.
+// Pas de code postal : il n'existe pas en Côte d'Ivoire (un champ postalCode eventuel de l'API est ignore).
 // zoneCode : quartier memorise pour l'adresse ; zoneCheckStatus : verification calculee par le serveur (lecture seule).
 
 const firstText = (...values) => {
@@ -27,7 +28,6 @@ export const normalizeCustomerAddress = (raw) => {
     line1: firstText(address.line1, address.addressLine, address.address),
     line2: firstText(address.line2),
     city: firstText(address.city),
-    postalCode: firstText(address.postalCode, address.zip),
     country: firstText(address.country),
     phoneNumber: firstText(address.phoneNumber, address.phone),
     latitude: toCoordinate(address.latitude),
@@ -55,7 +55,6 @@ export const toCustomerAddressPayload = (form) => {
     line1: `${form?.line1 ?? ''}`.trim(),
     line2: text(form?.line2),
     city: text(form?.city),
-    postalCode: text(form?.postalCode),
     country: text(form?.country),
     phoneNumber: text(form?.phoneNumber),
     latitude: hasCoordinates ? latitude : null,
@@ -79,7 +78,7 @@ export const formatAddressStreet = (address) =>
   [address?.line1, address?.line2].map((part) => `${part || ''}`.trim()).filter(Boolean).join(', ');
 
 export const formatAddressSummary = (address) =>
-  [formatAddressStreet(address), [address?.postalCode, address?.city].filter(Boolean).join(' ')]
+  [formatAddressStreet(address), address?.city]
     .filter(Boolean)
     .join(' · ');
 
@@ -94,7 +93,7 @@ const normalizeText = (value) =>
 
 /**
  * Cle de comparaison d'une adresse : rue (line1) + complement (line2) + ville.
- * Le code postal n'est plus saisi au paiement : il est ignore, une adresse enregistree qui en a un reste reconnue.
+ * Le code postal n'est pas utilise (Côte d'Ivoire) : seules la rue, le complement et la ville comptent.
  */
 export const addressDedupKey = ({ line1, line2, city }) =>
   [line1, line2, city].map(normalizeText).join('|');

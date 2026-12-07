@@ -46,7 +46,6 @@
   },
   "delivery": {
     "city": "CHAMPIGNY-SUR-MARNE",
-    "zip": "94500",
     "shipping": { "label": "Livraison", "etaLabel": "Livraison dès aujourd'hui 22:00", "cutoff": "Commandez avant 11:00", "freePrice": 0, "originalPrice": 3.99 },
     "pickup": { "label": "Retrait", "etaLabel": "Disponible dès aujourd'hui 16:00-21:00", "freePrice": 0, "originalPrice": 3.99 }
   },

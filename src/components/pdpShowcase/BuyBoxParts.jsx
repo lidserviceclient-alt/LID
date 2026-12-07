@@ -196,7 +196,7 @@ export function DeliveryCard({ delivery }) {
       <div className="bg-pdp-surface rounded-lg p-4 mt-4">
         <div className="flex items-center justify-between">
           <span className="text-base font-medium text-pdp-ink">
-            Livrer à : <span className="uppercase">{delivery.city}</span> {delivery.zip}
+            Livrer à : <span className="uppercase">{delivery.city}</span>
           </span>
           <button type="button" className="text-base font-medium underline flex items-center gap-1">
             <MapPin size={14} /> Modifier
