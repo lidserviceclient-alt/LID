@@ -2,14 +2,14 @@ import SubPageLayout from "../../components/ui/SubPageLayout.jsx";
 import { PARTNERS_SECTIONS } from "./sections.js";
 
 /**
- * Coquille de /partners : titre, navigation entre sous-sections (Gestion / Paiements) et contenu via <Outlet />.
+ * Coquille de /partners : titre, navigation entre sous-sections (Gestion / Paiements / Ordre d'affichage) et contenu via <Outlet />.
  * Mise en page partagée : components/ui/SubPageLayout.jsx (même mécanisme que /settings et /returns).
  */
 export default function PartnersLayout() {
   return (
     <SubPageLayout
       title="Partenaires"
-      subtitle="Inscriptions, vérification et reversements des partenaires."
+      subtitle="Inscriptions, vérification, reversements et ordre d'affichage des partenaires."
       basePath="/partners"
       sections={PARTNERS_SECTIONS}
       storageKey="partners"

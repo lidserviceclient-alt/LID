@@ -18,6 +18,7 @@ import Media from "./pages/Media.jsx";
 import PartnersLayout from "./pages/partners/PartnersLayout.jsx";
 import PartnersManagementPage from "./pages/partners/PartnersManagementPage.jsx";
 import PartnerPaymentsPage from "./pages/partners/PartnerPaymentsPage.jsx";
+import PartnerDisplayOrderPage from "./pages/partners/PartnerDisplayOrderPage.jsx";
 import Customers from "./pages/Customers.jsx";
 import Users from "./pages/Users.jsx";
 import UserDetail from "./pages/UserDetail.jsx";
@@ -103,6 +104,7 @@ export default function App() {
           <Route index element={<PartnersManagementPage />} />
           <Route path="payments" element={<PartnerPaymentsPage />} />
           <Route path="paiements" element={<Navigate to="/partners/payments" replace />} />
+          <Route path="display-order" element={<PartnerDisplayOrderPage />} />
           <Route path="*" element={<Navigate to="/partners" replace />} />
         </Route>
         <Route path="/products" element={<Products />} />

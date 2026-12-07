@@ -157,3 +157,17 @@ export const orderLabel = (row) => row?.orderNumber || (row?.orderId ? `ORD-${ro
 /** Statuts de reversement après lesquels aucune action de paiement n'a de sens (fermé) ou déjà annulé. */
 export const CLOSED_PAYOUT_STATUSES = ["DIRECT_PAID", "SCHEDULED_PAID", "PAID_MANUAL", "RETURN_ADJUSTED", "PAID_AUTOMATIC", "AWAITING_DELIVERY", "CANCELLED_ORDER"];
 export const CANCELLED_PAYOUT_STATUSES = ["CANCELLED_MANUAL", "FAILED_MANUAL"];
+
+/**
+ * Message compréhensible pour une erreur de la page « Ordre d'affichage ». Le serveur renvoie déjà un message en
+ * français pour les refus métier (position prise, partenaire masqué, position invalide) : on le garde, sinon repli.
+ */
+export const displayOrderErrorMessage = (err) => {
+  const key = err?.errorKey;
+  if (err?.status === 404) return "Ce partenaire n'existe plus. Rechargez la liste.";
+  if (key === "DISPLAY_POSITION_TAKEN" || key === "PARTNER_NOT_VISIBLE" || key === "DISPLAY_POSITION_INVALID") {
+    return err.message;
+  }
+  if (err?.status === 409) return "Cette position est déjà attribuée à un autre partenaire. Retirez-la d'abord ou choisissez-en une autre.";
+  return err?.message && !/^Request failed/.test(err.message) ? err.message : "L'opération n'a pas abouti. Réessayez dans un instant.";
+};

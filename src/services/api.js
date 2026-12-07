@@ -997,6 +997,19 @@ export const backofficeApi = {
     if (status && status !== "ALL") params.set("status", status);
     return requestBlob(`/api/v1/backoffice/partner-payments/export?${params.toString()}`, { headers: { Accept: "text/csv" } });
   },
+  // Ordre d'affichage des partenaires dans la boutique : classement effectif + positions fixées (épinglées).
+  partnerDisplayOrder: ({ page = 0, size = 50, q = "" } = {}, { signal } = {}) => {
+    const params = new URLSearchParams({ page, size });
+    if (q) params.set("q", q);
+    return request(`/api/v1/backoffice/partner-display-order?${params.toString()}`, signal ? { signal } : undefined);
+  },
+  pinPartnerDisplayPosition: (partnerId, position) =>
+    request(`/api/v1/backoffice/partner-display-order/${encodeURIComponent(partnerId)}`, {
+      method: "PUT",
+      body: JSON.stringify({ position })
+    }),
+  unpinPartnerDisplayPosition: (partnerId) =>
+    request(`/api/v1/backoffice/partner-display-order/${encodeURIComponent(partnerId)}`, { method: "DELETE" }),
   payPartnerTransactionDirect: (partnerId, transactionId) =>
     request(`/api/v1/backoffice/partners/${encodeURIComponent(partnerId)}/transactions/${encodeURIComponent(transactionId)}/pay`, {
       method: "POST"
