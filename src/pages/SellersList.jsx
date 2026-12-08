@@ -7,7 +7,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { getPublicPartnerCollection, listPublicPartners } from "@/services/publicPartnerCatalogService";
-import { useCatalogBootstrap } from "@/features/catalog/CatalogBootstrapContext";
+import { subscribeFrontendRealtime } from "@/services/realtimeService";
 
 const mapPartnerToSeller = (p) => ({
   id: p.partnerId,
@@ -155,36 +155,24 @@ const MinimalSellerCard = ({ seller, onOpenSeller }) => {
 export default function SellersList() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const bootstrap = useCatalogBootstrap();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Tous");
   const [sellers, setSellers] = useState([]);
-  const bootstrapPartnersPage = bootstrap?.globalCollection?.partners || null;
-  const bootstrapPartners = Array.isArray(bootstrapPartnersPage?.content) ? bootstrapPartnersPage.content : null;
-  const isBootstrapLoading = Boolean(bootstrap?.isGlobalCollectionLoading);
-  const isBootstrapResolved = Boolean(bootstrap?.isGlobalCollectionResolved);
+  // Liste relue à chaque arrivée : la snapshot du bootstrap (Layout) n'est rafraîchie que sur la home,
+  // elle gardait donc les anciennes images de fond / logos après un ré-upload.
+  const [reloadToken, setReloadToken] = useState(0);
+
+  useEffect(() => {
+    return subscribeFrontendRealtime((event) => {
+      if (`${event?.topic || ""}`.trim() === "catalog.updated") {
+        setReloadToken((token) => token + 1);
+      }
+    }, ["catalog.updated"]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      if (bootstrapPartners) {
-        const totalPages = Number(bootstrapPartnersPage?.totalPages || 1);
-        let all = [...bootstrapPartners];
-        for (let page = 1; page < totalPages; page += 1) {
-          const next = await listPublicPartners({ page, size: 100 });
-          if (cancelled) return;
-          const content = Array.isArray(next?.content) ? next.content : [];
-          all = all.concat(content);
-        }
-        if (cancelled) return;
-        setSellers(all.map(mapPartnerToSeller));
-        return;
-      }
-
-      if (!isBootstrapResolved || isBootstrapLoading) {
-        return;
-      }
-
       const size = 100;
       const first = await listPublicPartners({ page: 0, size });
       if (cancelled) return;
@@ -204,7 +192,7 @@ export default function SellersList() {
     return () => {
       cancelled = true;
     };
-  }, [bootstrapPartners, bootstrapPartnersPage?.totalPages, isBootstrapLoading, isBootstrapResolved]);
+  }, [reloadToken]);
 
   const sellerCategories = useMemo(() => {
     const uniq = Array.from(new Set(sellers.map((s) => s.category).filter(Boolean)));
