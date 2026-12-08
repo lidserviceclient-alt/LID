@@ -18,6 +18,7 @@ import Media from "./pages/Media.jsx";
 import PartnersLayout from "./pages/partners/PartnersLayout.jsx";
 import PartnersManagementPage from "./pages/partners/PartnersManagementPage.jsx";
 import PartnerPaymentsPage from "./pages/partners/PartnerPaymentsPage.jsx";
+import PartnerCommissionPage from "./pages/partners/PartnerCommissionPage.jsx";
 import PartnerDisplayOrderPage from "./pages/partners/PartnerDisplayOrderPage.jsx";
 import Customers from "./pages/Customers.jsx";
 import Users from "./pages/Users.jsx";
@@ -25,7 +26,6 @@ import UserDetail from "./pages/UserDetail.jsx";
 import Analytics from "./pages/Analytics.jsx";
 import SettingsLayout from "./pages/settings/SettingsLayout.jsx";
 import ShopSettings from "./pages/settings/ShopSettings.jsx";
-import PayoutsSettings from "./pages/settings/PayoutsSettings.jsx";
 import SocialLinksSettings from "./pages/settings/SocialLinksSettings.jsx";
 import Couriers from "./pages/Couriers.jsx";
 import TeamSettings from "./pages/settings/TeamSettings.jsx";
@@ -104,6 +104,7 @@ export default function App() {
           <Route index element={<PartnersManagementPage />} />
           <Route path="payments" element={<PartnerPaymentsPage />} />
           <Route path="paiements" element={<Navigate to="/partners/payments" replace />} />
+          <Route path="commission" element={<PartnerCommissionPage />} />
           <Route path="display-order" element={<PartnerDisplayOrderPage />} />
           <Route path="*" element={<Navigate to="/partners" replace />} />
         </Route>
@@ -151,11 +152,9 @@ export default function App() {
         <Route path="/settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to={DEFAULT_SETTINGS_SECTION} replace />} />
           <Route path="boutique" element={<ShopSettings />} />
-          <Route path="reversements" element={<PayoutsSettings />} />
+          {/* Commission et frais déplacés dans Partenaires : redirection de compatibilité (liens/favoris) */}
+          <Route path="reversements" element={<Navigate to="/partners/commission" replace />} />
           <Route path="retours-commissions" element={<Navigate to="/returns/politique" replace />} />
-          {/* Tarification de livraison déplacée dans Livraison > Tarification */}
-          <Route path="livraison" element={<Navigate to="/logistics/pricing" replace />} />
-          <Route path="livraison/*" element={<Navigate to="/logistics/pricing" replace />} />
           <Route path="reseaux-sociaux" element={<SocialLinksSettings />} />
           <Route path="livreurs" element={<Navigate to="/couriers" replace />} />
           <Route path="equipe" element={<TeamSettings />} />

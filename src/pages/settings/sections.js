@@ -1,4 +1,4 @@
-import { Bell, Landmark, Share2, ShieldCheck, SlidersHorizontal, Store, Truck, Users } from "lucide-react";
+import { Bell, Share2, ShieldCheck, SlidersHorizontal, Store, Users } from "lucide-react";
 
 /**
  * Sous-pages de /settings, dans l'ordre d'affichage de la navigation.
@@ -6,12 +6,6 @@ import { Bell, Landmark, Share2, ShieldCheck, SlidersHorizontal, Store, Truck, U
  */
 export const SETTINGS_SECTIONS = [
   { key: "boutique", path: "boutique", label: "Boutique", description: "Identité, contact et TVA.", icon: Store },
-  { key: "reversements", path: "reversements",
-    label: "Reversements",
-    description: "Commission LID et frais de paiement des partenaires.",
-    icon: Landmark
-  },
-  { key: "livraison", path: "/logistics/pricing", label: "Livraison", description: "Tarification, modalités et gratuité : page Livraison.", icon: Truck },
   { key: "reseaux-sociaux", path: "reseaux-sociaux", label: "Réseaux sociaux", description: "Liens affichés dans le footer du site.", icon: Share2 },
   { key: "equipe", path: "equipe", label: "Équipe", description: "Administrateurs du back-office.", icon: Users },
   { key: "notifications", path: "notifications", label: "Notifications", description: "Types de notifications actifs.", icon: Bell },

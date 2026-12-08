@@ -10,7 +10,7 @@ export default function SettingsLayout() {
   return (
     <SubPageLayout
       title="Paramètres"
-      subtitle="Configuration de la boutique, de la livraison, de l’équipe et de la sécurité."
+      subtitle="Configuration de la boutique, de l’équipe et de la sécurité."
       basePath="/settings"
       sections={SETTINGS_SECTIONS}
       storageKey="settings"

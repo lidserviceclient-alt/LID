@@ -1,11 +1,15 @@
 import Input from "../../components/ui/Input.jsx";
-import SettingsCard from "./components/SettingsCard.jsx";
-import SettingsField from "./components/SettingsField.jsx";
-import SettingsStatus from "./components/SettingsStatus.jsx";
-import SaveBar from "./components/SaveBar.jsx";
-import { useShopProfile } from "./hooks/useShopProfile.js";
+import SettingsCard from "../settings/components/SettingsCard.jsx";
+import SettingsField from "../settings/components/SettingsField.jsx";
+import SettingsStatus from "../settings/components/SettingsStatus.jsx";
+import SaveBar from "../settings/components/SaveBar.jsx";
+import { useShopProfile } from "../settings/hooks/useShopProfile.js";
 
-export default function PayoutsSettings() {
+/**
+ * /partners/commission : réglages globaux appliqués à tous les partenaires (commission LID, frais de transaction).
+ * Anciennement /settings/reversements (redirigée ici). Les versements eux-mêmes sont dans /partners/payments.
+ */
+export default function PartnerCommissionPage() {
   const { shopForm, setField, shopLoading, shopSaving, shopError, shopSuccess, loadShopProfile, submitShop } =
     useShopProfile();
   const disabled = shopLoading || shopSaving;

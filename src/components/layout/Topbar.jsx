@@ -127,6 +127,13 @@ export default function Topbar({ onMenuClick }) {
       ];
     }
 
+    if (path.startsWith("/partners/commission")) {
+      return [
+        { label: "Partenaires", to: "/partners" },
+        { label: "Commission et frais", to: null }
+      ];
+    }
+
     if (path.startsWith("/partners/display-order")) {
       return [
         { label: "Partenaires", to: "/partners" },
