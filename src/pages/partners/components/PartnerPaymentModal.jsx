@@ -13,6 +13,7 @@ import {
   formatDate,
   formatMoney,
   orderLabel,
+  payoutModeLabel,
   payoutUi,
   toDateTimeLocalValue,
   vatPercentLabel
@@ -22,20 +23,61 @@ import {
  * Ordre de paiement d'une ligne de reversement : paiement manuel / direct, programmation, annulation manuelle.
  * Les actions visent le partenaire de la ligne (`transaction.partnerId`), donc valables dans la vue globale.
  * `onDone` est appelé après une action réussie (le parent recharge la liste) ; `onClose` ferme sans action.
+ * Mode de retrait : celui qu'utilisera le versement (réglage du partenaire, sinon global LID). S'il ne correspond pas à
+ * l'opérateur du numéro, « Utiliser Moov Money et relancer » corrige le réglage (journalisé) puis relance le versement.
+ * Un versement direct en échec laisse la fenêtre ouverte sur le nouveau motif.
  */
 export default function PartnerPaymentModal({ transaction, onClose, onDone }) {
   const [scheduledAt, setScheduledAt] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState("");
+  const [result, setResult] = useState(null);
+  const [payoutSettings, setPayoutSettings] = useState(null);
 
   useEffect(() => {
     setScheduledAt(toDateTimeLocalValue(transaction?.scheduledAt || transaction?.eligibleAt));
     setError("");
     setActionLoading(false);
+    setResult(null);
+    setPayoutSettings(null);
+    if (!transaction?.partnerId) return undefined;
+    let cancelled = false;
+    backofficeApi.partnerPaymentSettings(transaction.partnerId)
+      .then((res) => { if (!cancelled) setPayoutSettings(res || null); })
+      .catch(() => { if (!cancelled) setPayoutSettings(null); });
+    return () => { cancelled = true; };
   }, [transaction]);
 
+  // Ligne affichée : celle renvoyée par la dernière relance si elle a échoué, sinon celle de la liste
+  const shown = result || transaction;
+  const suggestedMode = payoutSettings?.suggestedWithdrawMode || "";
+  const mismatch = Boolean(payoutSettings?.operatorMismatch && suggestedMode);
+
   const close = () => {
-    if (!actionLoading) onClose?.();
+    if (actionLoading) return;
+    if (result) onDone?.(); // la liste est rechargée : elle montre le dernier échec
+    else onClose?.();
+  };
+
+  const payDirect = async (alignFirst) => {
+    if (!transaction?.id || !transaction?.partnerId) return;
+    setActionLoading(true);
+    setError("");
+    try {
+      if (alignFirst) {
+        setPayoutSettings(await backofficeApi.alignPartnerPayoutOperator(transaction.partnerId));
+      }
+      const res = await backofficeApi.payPartnerTransactionDirect(transaction.partnerId, transaction.id);
+      setActionLoading(false);
+      if (`${res?.payoutStatus || ""}`.toUpperCase().includes("FAILED")) {
+        setResult(res);
+        return;
+      }
+      await onDone?.();
+    } catch (err) {
+      setError(err?.message || "Impossible de lancer le paiement direct du partenaire.");
+      setActionLoading(false);
+    }
   };
 
   const run = async (action, fallbackMessage) => {
@@ -64,7 +106,7 @@ export default function PartnerPaymentModal({ transaction, onClose, onDone }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {(() => {
-              const currentStatus = `${transaction?.payoutStatus || ""}`.trim().toUpperCase();
+              const currentStatus = `${shown?.payoutStatus || ""}`.trim().toUpperCase();
               const isAlreadyClosed = CLOSED_PAYOUT_STATUSES.includes(currentStatus);
               const isAlreadyCancelled = CANCELLED_PAYOUT_STATUSES.includes(currentStatus);
               return (
@@ -94,7 +136,7 @@ export default function PartnerPaymentModal({ transaction, onClose, onDone }) {
               {actionLoading ? "Traitement..." : "Enregistrer le paiement programmé"}
             </Button>
             <Button
-              onClick={() => run(() => backofficeApi.payPartnerTransactionDirect(transaction.partnerId, transaction.id), "Impossible de lancer le paiement direct du partenaire.")}
+              onClick={() => payDirect(false)}
               disabled={actionLoading || !transaction || isAlreadyClosed}
             >
               {actionLoading ? "Traitement..." : "Paiement direct"}
@@ -117,7 +159,7 @@ export default function PartnerPaymentModal({ transaction, onClose, onDone }) {
             <div className="rounded-xl border border-border bg-muted/20 p-3">
               <div className="text-xs text-muted-foreground">Statut courant</div>
               <div className="mt-1">
-                <Badge {...payoutUi(transaction.payoutStatus)} />
+                <Badge {...payoutUi(shown.payoutStatus)} />
               </div>
             </div>
             {Number(transaction.deductedAdjustmentAmount) > 0 ? (
@@ -129,10 +171,33 @@ export default function PartnerPaymentModal({ transaction, onClose, onDone }) {
                 </div>
               </div>
             ) : null}
-            {transaction.payoutError ? (
+            {shown.payoutError ? (
               <div className="rounded-xl border border-red-300 bg-red-50 p-3 md:col-span-2">
                 <div className="text-xs text-red-800">Dernier échec du versement</div>
-                <div className="font-semibold text-red-900">{transaction.payoutError}</div>
+                <div className="font-semibold text-red-900">{shown.payoutError}</div>
+              </div>
+            ) : null}
+            {payoutSettings ? (
+              <div className={`rounded-xl border p-3 md:col-span-2 ${mismatch ? "border-red-300 bg-red-50" : "border-border bg-muted/20"}`}>
+                <div className="text-xs text-muted-foreground">Mode de retrait utilisé par le versement</div>
+                <div className="font-semibold text-foreground">
+                  {payoutSettings.payoutWithdrawMode ? payoutModeLabel(payoutSettings.payoutWithdrawMode) : "Aucun"}
+                  {payoutSettings.inheritedWithdrawMode ? " (réglage global LID, le partenaire n'a pas de réglage propre)" : ""}
+                  {payoutSettings.payoutEnabled ? "" : " · versements désactivés pour ce partenaire"}
+                </div>
+                {mismatch ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <span className="text-sm text-red-900">{payoutSettings.operatorMismatch}</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => payDirect(true)}
+                      disabled={actionLoading || CLOSED_PAYOUT_STATUSES.includes(`${shown?.payoutStatus || ""}`.toUpperCase())}
+                    >
+                      {actionLoading ? "Traitement..." : `Utiliser ${payoutModeLabel(suggestedMode)} et relancer`}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
             <div className="rounded-xl border border-border bg-muted/20 p-3">

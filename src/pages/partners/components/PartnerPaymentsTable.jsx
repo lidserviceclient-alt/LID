@@ -80,6 +80,16 @@ export default function PartnerPaymentsTable({ rows, loading, showPartner, onMan
                 <TCell className="font-semibold text-foreground">{formatMoney(computePartnerPayoutAmount(row))}</TCell>
                 <TCell>
                   <Badge label={payout.label} variant={payout.variant} />
+                  {row.payoutError && `${row.payoutStatus || ""}`.toUpperCase().includes("FAILED") ? (
+                    <button
+                      type="button"
+                      className="mt-1 block text-left text-xs text-destructive underline-offset-2 hover:underline"
+                      title={row.payoutError}
+                      onClick={() => onManage(row)}
+                    >
+                      Voir le motif et corriger
+                    </button>
+                  ) : null}
                 </TCell>
                 <TCell className="text-right">
                   <Button variant="outline" size="sm" onClick={() => onManage(row)}>

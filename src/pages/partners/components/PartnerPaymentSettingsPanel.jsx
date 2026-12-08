@@ -214,6 +214,9 @@ export default function PartnerPaymentSettingsPanel({ partnerId, onSaved, onPart
                 Numéro du partenaire : {payoutModeLabel(suggestedMode)} (Wave accepte aussi tout numéro).
               </p>
             ) : null}
+            {paymentSettings?.inheritedWithdrawMode ? (
+              <p className="text-xs text-muted-foreground">Mode actuel : réglage global LID (pas de réglage propre au partenaire).</p>
+            ) : null}
             {modeProposed && !modeChosen ? (
               <p className="text-xs text-amber-700">Mode proposé d'après le numéro : sauvegardez pour l'appliquer.</p>
             ) : null}
