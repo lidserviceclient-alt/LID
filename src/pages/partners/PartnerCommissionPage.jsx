@@ -3,20 +3,20 @@ import SettingsCard from "../settings/components/SettingsCard.jsx";
 import SettingsField from "../settings/components/SettingsField.jsx";
 import SettingsStatus from "../settings/components/SettingsStatus.jsx";
 import SaveBar from "../settings/components/SaveBar.jsx";
-import { useShopProfile } from "../settings/hooks/useShopProfile.js";
+import { usePartnerCommission } from "./hooks/usePartnerCommission.js";
 
 /**
  * /partners/commission : réglages globaux appliqués à tous les partenaires (commission LID, frais de transaction).
  * Anciennement /settings/reversements (redirigée ici). Les versements eux-mêmes sont dans /partners/payments.
+ * Données : appel ciblé /partners/commission-settings (plus l'agrégation Paramètres).
  */
 export default function PartnerCommissionPage() {
-  const { shopForm, setField, shopLoading, shopSaving, shopError, shopSuccess, loadShopProfile, submitShop } =
-    useShopProfile();
-  const disabled = shopLoading || shopSaving;
+  const { form, setField, loading, saving, error, success, load, submit } = usePartnerCommission();
+  const disabled = loading || saving;
 
   return (
-    <form onSubmit={submitShop} className="space-y-6">
-      <SettingsStatus error={shopError} success={shopSuccess} />
+    <form onSubmit={submit} className="space-y-6">
+      <SettingsStatus error={error} success={success} />
 
       <SettingsCard
         title="Commission et frais partenaires"
@@ -34,7 +34,7 @@ export default function PartnerCommissionPage() {
               type="number"
               min="0"
               step="0.1"
-              value={shopForm.partnerMarginPercent}
+              value={form.partnerMarginPercent}
               onChange={(e) => setField("partnerMarginPercent")(e.target.value)}
               disabled={disabled}
             />
@@ -50,7 +50,7 @@ export default function PartnerCommissionPage() {
               type="number"
               min="0"
               step="0.1"
-              value={shopForm.paymentFeePercent}
+              value={form.paymentFeePercent}
               onChange={(e) => setField("paymentFeePercent")(e.target.value)}
               disabled={disabled}
             />
@@ -58,7 +58,7 @@ export default function PartnerCommissionPage() {
         </div>
       </SettingsCard>
 
-      <SaveBar saving={shopSaving} loading={shopLoading} onRefresh={loadShopProfile} />
+      <SaveBar saving={saving} loading={loading} onRefresh={load} />
     </form>
   );
 }

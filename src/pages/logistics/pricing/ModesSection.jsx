@@ -9,9 +9,9 @@ import SettingsField, { SettingsTextarea } from "../../settings/components/Setti
 import SettingsStatus from "../../settings/components/SettingsStatus.jsx";
 import SaveBar from "../../settings/components/SaveBar.jsx";
 import { ListActions, SettingsList, SettingsListItem } from "../../settings/components/SettingsList.jsx";
-import { useShippingMethods } from "../../settings/hooks/useShippingMethods.js";
-import { useFreeShippingRules } from "../../settings/hooks/useFreeShippingRules.js";
-import { useShopProfile } from "../../settings/hooks/useShopProfile.js";
+import { useShippingMethods } from "./hooks/useShippingMethods.js";
+import { useFreeShippingRules } from "./hooks/useFreeShippingRules.js";
+import { useShopProfileFromAppConfig } from "../../settings/hooks/useShopProfile.js";
 import { backofficeApi } from "../../../services/api.js";
 import { PricingSection } from "./PricingContext.jsx";
 import { num, fullSettings } from "./pricingUtils.js";
@@ -470,7 +470,7 @@ export function FreeShippingRulesCard() {
 
 export function ShippingNoteCard() {
   const { shopForm, setField, shopLoading, shopSaving, shopError, shopSuccess, loadShopProfile, submitShop } =
-    useShopProfile();
+    useShopProfileFromAppConfig();
 
   return (
     <form onSubmit={submitShop}>

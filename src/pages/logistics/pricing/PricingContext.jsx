@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import SettingsStatus from "../../settings/components/SettingsStatus.jsx";
 import { backofficeApi } from "../../../services/api.js";
@@ -34,6 +34,11 @@ export function PricingProvider({ children }) {
     reload();
   }, [reload]);
 
+  // Remplace une partie de l'agrégation en cache après un rechargement ciblé (ex. { shippingMethods: [...] }).
+  const patch = useCallback((partial) => {
+    setData((current) => (current ? { ...current, ...partial } : current));
+  }, []);
+
   const notify = useCallback((msg) => {
     setSuccess(msg);
     setError("");
@@ -43,7 +48,10 @@ export function PricingProvider({ children }) {
     setSuccess("");
   }, []);
 
-  const value = useMemo(() => ({ data, reload, notify, onError, error, success }), [data, reload, notify, onError, error, success]);
+  const value = useMemo(
+    () => ({ data, reload, patch, notify, onError, error, success }),
+    [data, reload, patch, notify, onError, error, success]
+  );
   return <PricingContext.Provider value={value}>{children}</PricingContext.Provider>;
 }
 
@@ -51,6 +59,26 @@ export function usePricing() {
   const ctx = useContext(PricingContext);
   if (!ctx) throw new Error("usePricing doit être utilisé dans <PricingProvider>.");
   return ctx;
+}
+
+/**
+ * Alimente l'état local d'une carte à partir d'une partie de l'agrégation Livraison (`shippingMethods`,
+ * `freeShippingRules`), comme `useSettingsSeed` pour /settings : réappliquée seulement quand cette partie change.
+ */
+export function usePricingSeed(key, { apply, setLoading, setError }) {
+  const { data, error } = usePricing();
+  const value = data ? data[key] : undefined;
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+
+  useEffect(() => {
+    setLoading(!data && !error);
+    if (!data) {
+      if (error) setError(error);
+      return;
+    }
+    applyRef.current(value);
+  }, [data, error, value, setLoading, setError]);
 }
 
 /**

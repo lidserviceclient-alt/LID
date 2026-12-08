@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { backofficeApi } from "../../../services/api.js";
-import { patchSettingsResolver } from "../../../resolvers/settingsResolver.js";
-import { useSettingsSeed } from "./useSettingsSeed.js";
+import { backofficeApi } from "../../../../services/api.js";
+import { usePricing, usePricingSeed } from "../PricingContext.jsx";
 
 const DEFAULT_FREE_SHIPPING_FORM = {
   thresholdAmount: "10000",
@@ -11,6 +10,8 @@ const DEFAULT_FREE_SHIPPING_FORM = {
 };
 
 export function useFreeShippingRules() {
+  // Agrégation Livraison (GET /shipping-pricing) ; rechargement ciblé puis mise à jour du cache partagé
+  const { patch } = usePricing();
   const [freeShippingRules, setFreeShippingRules] = useState([]);
   const [freeShippingLoading, setFreeShippingLoading] = useState(false);
   const [freeShippingError, setFreeShippingError] = useState("");
@@ -22,7 +23,7 @@ export function useFreeShippingRules() {
   const [freeShippingDeletingId, setFreeShippingDeletingId] = useState("");
   const [freeShippingTogglingId, setFreeShippingTogglingId] = useState("");
 
-  useSettingsSeed("freeShippingRules", {
+  usePricingSeed("freeShippingRules", {
     apply: (list) => setFreeShippingRules(Array.isArray(list) ? list : []),
     setLoading: setFreeShippingLoading,
     setError: setFreeShippingError
@@ -35,7 +36,7 @@ export function useFreeShippingRules() {
       const list = await backofficeApi.freeShippingRules();
       const next = Array.isArray(list) ? list : [];
       setFreeShippingRules(next);
-      patchSettingsResolver({ freeShippingRules: next });
+      patch({ freeShippingRules: next });
     } catch (err) {
       setFreeShippingRules([]);
       setFreeShippingError(err?.message || "Impossible de charger la configuration panier.");

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { backofficeApi } from "../../../services/api.js";
 import { patchSettingsResolver } from "../../../resolvers/settingsResolver.js";
-import { toPercentInput, toVatPercentInput } from "../settingsUtils.js";
+import { toVatPercentInput } from "../settingsUtils.js";
 import { useSettingsSeed } from "./useSettingsSeed.js";
 
 const INITIAL_SHOP_FORM = {
@@ -21,8 +21,6 @@ const INITIAL_SHOP_FORM = {
   customerRefundMode: "FULL_WITH_SHIPPING",
   partnerSettlementMode: "DEDUCT_SHIPPING_AND_RETURN_COST",
   returnShippingCostAmount: "0",
-  partnerMarginPercent: "10",
-  paymentFeePercent: "3",
   partnerPayoutWithdrawMode: "",
   returnPolicyText: "",
   legalName: "",
@@ -51,8 +49,6 @@ const toShopForm = (cfg) => ({
   customerRefundMode: cfg?.customerRefundMode || "FULL_WITH_SHIPPING",
   partnerSettlementMode: cfg?.partnerSettlementMode || "DEDUCT_SHIPPING_AND_RETURN_COST",
   returnShippingCostAmount: `${cfg?.returnShippingCostAmount ?? 0}`,
-  partnerMarginPercent: toPercentInput(cfg?.partnerMarginPercent, "10"),
-  paymentFeePercent: toPercentInput(cfg?.paymentFeePercent, "3"),
   partnerPayoutWithdrawMode: cfg?.partnerPayoutWithdrawMode || "",
   returnPolicyText: cfg?.returnPolicyText || "",
   legalName: cfg?.legalName || "",
@@ -64,25 +60,23 @@ const toShopForm = (cfg) => ({
 });
 
 /**
- * Configuration boutique (`appConfig`) partagée par les pages Boutique, Retours (politique) et Partenaires > Commission et frais
- * et Livraison (note de livraison).
+ * Configuration boutique (`appConfig`) partagée par les pages Boutique, Retours (politique) et Livraison (note de livraison).
+ * La commission et les frais partenaires n'en font plus partie : Partenaires > Commission et frais (endpoint dédié) ;
+ * l'API conserve ces deux taux quand ils sont absents du PUT /app-config.
  *
  * L'objet est TOUJOURS envoyé en entier à `updateAppConfig` : chaque page part des dernières
  * valeurs serveur (cache de la collection, rafraîchi après chaque sauvegarde), de sorte qu'une
  * sauvegarde depuis une page n'écrase pas les champs gérés par une autre.
+ *
+ * - `useShopProfile()` : pages de /settings et Retours, alimentées par l'agrégation Paramètres.
+ * - `useShopProfileFromAppConfig()` : hors /settings (Livraison), chargé par GET /app-config sans l'agrégation.
  */
-export function useShopProfile() {
+function useShopProfileState() {
   const [shopForm, setShopForm] = useState(INITIAL_SHOP_FORM);
   const [shopLoading, setShopLoading] = useState(false);
   const [shopSaving, setShopSaving] = useState(false);
   const [shopError, setShopError] = useState("");
   const [shopSuccess, setShopSuccess] = useState("");
-
-  useSettingsSeed("shopProfile", {
-    apply: (shopProfile) => setShopForm(toShopForm(shopProfile || {})),
-    setLoading: setShopLoading,
-    setError: setShopError
-  });
 
   const setField = (field) => (value) => setShopForm((s) => ({ ...s, [field]: value }));
 
@@ -114,8 +108,6 @@ export function useShopProfile() {
       const returnWindowMax = Number.parseInt(`${shopForm.returnWindowMax || ""}`.trim(), 10);
       const internationalReturnWindowDays = Number.parseInt(`${shopForm.internationalReturnWindowDays || ""}`.trim(), 10);
       const returnShippingCostAmount = Number(`${shopForm.returnShippingCostAmount || ""}`.trim().replace(",", "."));
-      const partnerMarginPercent = Number(`${shopForm.partnerMarginPercent || ""}`.trim().replace(",", "."));
-      const paymentFeePercent = Number(`${shopForm.paymentFeePercent || ""}`.trim().replace(",", "."));
       if (!Number.isInteger(returnWindowMin) || returnWindowMin <= 0) {
         throw new Error("Intervalle retour min invalide.");
       }
@@ -127,12 +119,6 @@ export function useShopProfile() {
       }
       if (!Number.isFinite(returnShippingCostAmount) || returnShippingCostAmount < 0) {
         throw new Error("Coût de retour invalide.");
-      }
-      if (!Number.isFinite(partnerMarginPercent) || partnerMarginPercent < 0) {
-        throw new Error("Marge partenaire invalide.");
-      }
-      if (!Number.isFinite(paymentFeePercent) || paymentFeePercent < 0) {
-        throw new Error("Frais de transaction invalides.");
       }
       await backofficeApi.updateAppConfig({
         storeName: shopForm.storeName,
@@ -151,9 +137,6 @@ export function useShopProfile() {
         customerRefundMode: shopForm.customerRefundMode || "FULL_WITH_SHIPPING",
         partnerSettlementMode: shopForm.partnerSettlementMode || "DEDUCT_SHIPPING_AND_RETURN_COST",
         returnShippingCostAmount,
-        // Fraction (0,10 = 10 %) : evite qu'une saisie de « 1 » soit lue comme 100 %
-        partnerMarginPercent: partnerMarginPercent / 100,
-        paymentFeePercent: paymentFeePercent / 100,
         partnerPayoutWithdrawMode: shopForm.partnerPayoutWithdrawMode || null,
         returnPolicyText: shopForm.returnPolicyText || null,
         // Mentions légales des factures (chaîne vide = effacer ; l'API ignore un champ absent)
@@ -179,6 +162,9 @@ export function useShopProfile() {
   };
 
   return {
+    setShopForm,
+    setShopLoading,
+    setShopError,
     shopForm,
     setField,
     shopLoading,
@@ -188,4 +174,28 @@ export function useShopProfile() {
     loadShopProfile,
     submitShop
   };
+}
+
+const publicShopProfile = ({ setShopForm, setShopLoading, setShopError, ...rest }) => rest;
+
+/** Pages de /settings (et Retours) : alimentées par l'agrégation Paramètres (`settingsCollection().shopProfile`). */
+export function useShopProfile() {
+  const state = useShopProfileState();
+  const { setShopForm, setShopLoading, setShopError } = state;
+  useSettingsSeed("shopProfile", {
+    apply: (shopProfile) => setShopForm(toShopForm(shopProfile || {})),
+    setLoading: setShopLoading,
+    setError: setShopError
+  });
+  return publicShopProfile(state);
+}
+
+/** Hors /settings : chargement ciblé GET /app-config au montage, sans charger l'agrégation Paramètres. */
+export function useShopProfileFromAppConfig() {
+  const state = useShopProfileState();
+  const { loadShopProfile } = state;
+  useEffect(() => {
+    loadShopProfile(); // chargement unique au montage
+  }, []); // loadShopProfile est recréée à chaque rendu : ne pas la mettre en dépendance
+  return publicShopProfile(state);
 }

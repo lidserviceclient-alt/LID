@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { backofficeApi } from "../../../services/api.js";
-import { patchSettingsResolver } from "../../../resolvers/settingsResolver.js";
-import { SHIPPING_METHOD_PRESETS, buildShippingMethodForm } from "../settingsUtils.js";
-import { useSettingsSeed } from "./useSettingsSeed.js";
+import { backofficeApi } from "../../../../services/api.js";
+import { usePricing, usePricingSeed } from "../PricingContext.jsx";
+import { SHIPPING_METHOD_PRESETS, buildShippingMethodForm } from "../../../settings/settingsUtils.js";
 
 export function useShippingMethods() {
+  // Agrégation Livraison (GET /shipping-pricing) ; rechargement ciblé puis mise à jour du cache partagé
+  const { patch } = usePricing();
   const [shippingMethods, setShippingMethods] = useState([]);
   const [shippingMethodsLoading, setShippingMethodsLoading] = useState(false);
   const [shippingMethodsError, setShippingMethodsError] = useState("");
@@ -26,7 +27,7 @@ export function useShippingMethods() {
       ? `Une modalité avec le code ${typedCode} existe déjà.`
       : "";
 
-  useSettingsSeed("shippingMethods", {
+  usePricingSeed("shippingMethods", {
     apply: (list) => setShippingMethods(Array.isArray(list) ? list : []),
     setLoading: setShippingMethodsLoading,
     setError: setShippingMethodsError
@@ -39,7 +40,7 @@ export function useShippingMethods() {
       const list = await backofficeApi.shippingMethods();
       const next = Array.isArray(list) ? list : [];
       setShippingMethods(next);
-      patchSettingsResolver({ shippingMethods: next });
+      patch({ shippingMethods: next });
     } catch (err) {
       setShippingMethods([]);
       setShippingMethodsError(err?.message || "Impossible de charger les modalités de livraison.");

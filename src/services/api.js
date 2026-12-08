@@ -956,6 +956,10 @@ export const backofficeApi = {
     return request(`/api/v1/backoffice/partners?${params.toString()}`, signal ? { signal } : undefined);
   },
   partner: (id) => request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}`),
+  // Partenaires > Commission et frais : taux globaux (fractions, 0.10 = 10 %)
+  partnerCommissionSettings: () => request("/api/v1/backoffice/partners/commission-settings", { skipDedupe: true }),
+  updatePartnerCommissionSettings: (payload) =>
+    request("/api/v1/backoffice/partners/commission-settings", { method: "PUT", body: JSON.stringify(payload) }),
   partnerPaymentSettings: (id) => request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/payment-settings`),
   updatePartnerPaymentSettings: (id, payload) =>
     request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/payment-settings`, {
