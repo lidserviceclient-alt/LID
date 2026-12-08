@@ -961,6 +961,9 @@ export const backofficeApi = {
   updatePartnerCommissionSettings: (payload) =>
     request("/api/v1/backoffice/partners/commission-settings", { method: "PUT", body: JSON.stringify(payload) }),
   partnerPaymentSettings: (id) => request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/payment-settings`),
+  // « Utiliser Moov Money » : mode de retrait aligné sur l'opérateur du numéro du partenaire (journalisé)
+  alignPartnerPayoutOperator: (id) =>
+    request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/payment-settings/align-operator`, { method: "POST" }),
   updatePartnerPaymentSettings: (id, payload) =>
     request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/payment-settings`, {
       method: "PUT",

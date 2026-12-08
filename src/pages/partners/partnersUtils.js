@@ -15,14 +15,50 @@ export const PARTNER_SETTLEMENT_OPTIONS = [
   { value: "DEDUCT_SHIPPING_AND_RETURN_COST", label: "Facturation livraison (uniquement)" }
 ];
 
+/**
+ * Modes de retrait pris en charge par le payout Paiement Pro (canal entre parenthèses côté API) :
+ * Orange OMCIV2 (numéros 07), MTN MOMOCI (05), Moov FLOOZ (01), Wave WAVECI (tout numéro).
+ */
 export const PARTNER_PAYOUT_WITHDRAW_OPTIONS = [
   { value: "", label: "Reversement désactivé" },
   { value: "orange-money-ci", label: "Orange Money Côte d'Ivoire" },
-  { value: "mtn-ci", label: "MTN Côte d'Ivoire" },
-  { value: "wave-ci", label: "Wave Côte d'Ivoire" },
-  { value: "orange-money-senegal", label: "Orange Money Sénégal" },
-  { value: "wave-senegal", label: "Wave Sénégal" }
+  { value: "mtn-ci", label: "MTN Mobile Money Côte d'Ivoire" },
+  { value: "moov-ci", label: "Moov Money Côte d'Ivoire" },
+  { value: "wave-ci", label: "Wave Côte d'Ivoire" }
 ];
+
+const PAYOUT_OPERATORS = {
+  "orange-money-ci": { name: "Orange", label: "Orange Money", prefix: "07" },
+  "mtn-ci": { name: "MTN", label: "MTN Mobile Money", prefix: "05" },
+  "moov-ci": { name: "Moov", label: "Moov Money", prefix: "01" },
+  "wave-ci": { name: "Wave", label: "Wave", prefix: null }
+};
+
+export const payoutModeLabel = (mode) => PAYOUT_OPERATORS[mode]?.label || mode || "";
+
+/** Deux premiers chiffres du numéro national ivoirien (10 chiffres), ou null. */
+export const ciNationalPrefix = (phone) => {
+  const digits = `${phone || ""}`.replace(/\D/g, "");
+  const national = digits.length === 13 && digits.startsWith("225") ? digits.slice(3) : digits.length === 10 ? digits : null;
+  return national ? national.slice(0, 2) : null;
+};
+
+/** Mode de retrait qui marche pour ce numéro (01 Moov, 05 MTN, 07 Orange), ou "" si non déductible. */
+export const payoutModeForPhone = (phone) => {
+  const prefix = ciNationalPrefix(phone);
+  const entry = Object.entries(PAYOUT_OPERATORS).find(([, op]) => op.prefix && op.prefix === prefix);
+  return entry ? entry[0] : "";
+};
+
+/** Message si le mode vise un autre opérateur que le numéro (Wave : jamais), sinon "". */
+export const payoutOperatorMismatch = (phone, mode) => {
+  const modeOp = PAYOUT_OPERATORS[mode];
+  if (!modeOp || !modeOp.prefix) return "";
+  const suggested = payoutModeForPhone(phone);
+  if (!suggested || suggested === mode) return "";
+  const numberOp = PAYOUT_OPERATORS[suggested];
+  return `Le numéro du partenaire (${ciNationalPrefix(phone)}…) est un numéro ${numberOp.name} : Paiement Pro refusera un versement ${modeOp.label}. Choisissez ${numberOp.label} (ou Wave).`;
+};
 
 export const formatDate = (value) => {
   if (!value) return "-";

@@ -5,7 +5,14 @@ import Input from "../../../components/ui/Input.jsx";
 import Label from "../../../components/ui/Label.jsx";
 import Select from "../../../components/ui/Select.jsx";
 import { backofficeApi } from "../../../services/api.js";
-import { PARTNER_PAYOUT_WITHDRAW_OPTIONS, PARTNER_SETTLEMENT_OPTIONS, statusUi } from "../partnersUtils.js";
+import {
+  PARTNER_PAYOUT_WITHDRAW_OPTIONS,
+  PARTNER_SETTLEMENT_OPTIONS,
+  payoutModeForPhone,
+  payoutModeLabel,
+  payoutOperatorMismatch,
+  statusUi
+} from "../partnersUtils.js";
 
 const EMPTY_FORM = {
   settlementMode: "DEDUCT_SHIPPING_AND_RETURN_COST",
@@ -17,6 +24,8 @@ const EMPTY_FORM = {
 /**
  * Fiche paiement d'un partenaire : identité (résumé) et paramètres de reversement (règlement, marge, mode, activation).
  * Affichée par la page Paiements quand la liste est filtrée sur un partenaire. `onSaved` : le parent recharge ses lignes.
+ * Mode de retrait : le canal qui marche pour le numéro (01 Moov, 05 MTN, 07 Orange) est proposé par défaut tant que
+ * l'admin n'a pas choisi lui-même ; une incohérence enregistrée se corrige en un clic (« Utiliser Moov Money », journalisé).
  */
 export default function PartnerPaymentSettingsPanel({ partnerId, onSaved, onPartnerLoaded }) {
   const [partner, setPartner] = useState(null);
@@ -26,15 +35,45 @@ export default function PartnerPaymentSettingsPanel({ partnerId, onSaved, onPart
   const [paymentSettingsSaving, setPaymentSettingsSaving] = useState(false);
   const [paymentSettingsError, setPaymentSettingsError] = useState("");
   const [paymentSettingsSuccess, setPaymentSettingsSuccess] = useState("");
+  const [modeChosen, setModeChosen] = useState(false);
+  const [modeProposed, setModeProposed] = useState(false);
+  const [aligning, setAligning] = useState(false);
 
   const applyPaymentSettings = (settings) => {
     setPaymentSettings(settings || null);
+    setModeChosen(false);
+    // Mode enregistré refusé par Paiement Pro pour ce numéro : on propose d'office celui qui marche (à enregistrer)
+    const proposed = settings?.operatorMismatch && settings?.suggestedWithdrawMode ? settings.suggestedWithdrawMode : "";
+    setModeProposed(Boolean(proposed));
     setPaymentSettingsForm({
       settlementMode: settings?.settlementMode || "DEDUCT_SHIPPING_AND_RETURN_COST",
       marginPercent: Number.isFinite(Number(settings?.marginPercent)) ? String(settings.marginPercent) : "0",
-      payoutWithdrawMode: settings?.payoutWithdrawMode || "",
+      payoutWithdrawMode: proposed || settings?.payoutWithdrawMode || "",
       payoutEnabled: Boolean(settings?.payoutEnabled)
     });
+  };
+
+  const suggestedMode = paymentSettings?.suggestedWithdrawMode || payoutModeForPhone(partner?.phoneNumber);
+  const formMismatch = payoutOperatorMismatch(partner?.phoneNumber, paymentSettingsForm.payoutWithdrawMode);
+  const withdrawOptions = PARTNER_PAYOUT_WITHDRAW_OPTIONS.some((o) => o.value === paymentSettingsForm.payoutWithdrawMode)
+    ? PARTNER_PAYOUT_WITHDRAW_OPTIONS
+    : [...PARTNER_PAYOUT_WITHDRAW_OPTIONS, { value: paymentSettingsForm.payoutWithdrawMode, label: `${paymentSettingsForm.payoutWithdrawMode} (non pris en charge)` }];
+
+  const alignOperator = async () => {
+    if (!partnerId || aligning) return;
+    setAligning(true);
+    setPaymentSettingsError("");
+    setPaymentSettingsSuccess("");
+    try {
+      const res = await backofficeApi.alignPartnerPayoutOperator(partnerId);
+      applyPaymentSettings(res);
+      setPaymentSettingsSuccess(`Mode de retrait passé sur ${payoutModeLabel(res?.payoutWithdrawMode)}. Relancez les versements en échec.`);
+      await onSaved?.();
+    } catch (err) {
+      setPaymentSettingsError(err?.message || "Impossible de corriger le mode de retrait.");
+    } finally {
+      setAligning(false);
+    }
   };
 
   // Changement de partenaire : les réponses du précédent sont ignorées (drapeau `cancelled`).
@@ -162,16 +201,36 @@ export default function PartnerPaymentSettingsPanel({ partnerId, onSaved, onPart
             <Label>Reversement</Label>
             <Select
               value={paymentSettingsForm.payoutWithdrawMode}
-              onChange={(e) => setPaymentSettingsForm((s) => ({ ...s, payoutWithdrawMode: e.target.value }))}
-              options={PARTNER_PAYOUT_WITHDRAW_OPTIONS}
+              onChange={(e) => {
+                setModeChosen(true);
+                setModeProposed(false);
+                setPaymentSettingsForm((s) => ({ ...s, payoutWithdrawMode: e.target.value }));
+              }}
+              options={withdrawOptions}
               disabled={paymentSettingsLoading || paymentSettingsSaving}
             />
+            {suggestedMode ? (
+              <p className="text-xs text-muted-foreground">
+                Numéro du partenaire : {payoutModeLabel(suggestedMode)} (Wave accepte aussi tout numéro).
+              </p>
+            ) : null}
+            {modeProposed && !modeChosen ? (
+              <p className="text-xs text-amber-700">Mode proposé d'après le numéro : sauvegardez pour l'appliquer.</p>
+            ) : null}
           </div>
           <div className="space-y-1">
             <Label>Statut paiement</Label>
             <Select
               value={paymentSettingsForm.payoutEnabled ? "true" : "false"}
-              onChange={(e) => setPaymentSettingsForm((s) => ({ ...s, payoutEnabled: e.target.value === "true" }))}
+              onChange={(e) => {
+                const enabled = e.target.value === "true";
+                // Activation sans mode : le canal qui marche pour le numéro, tant que l'admin n'a rien choisi
+                setPaymentSettingsForm((s) => ({
+                  ...s,
+                  payoutEnabled: enabled,
+                  payoutWithdrawMode: enabled && !s.payoutWithdrawMode && !modeChosen ? suggestedMode || "" : s.payoutWithdrawMode
+                }));
+              }}
               options={[
                 { value: "true", label: "Paiement activé" },
                 { value: "false", label: "Paiement désactivé" }
@@ -180,6 +239,19 @@ export default function PartnerPaymentSettingsPanel({ partnerId, onSaved, onPart
             />
           </div>
         </div>
+        {formMismatch ? (
+          <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{formMismatch}</div>
+        ) : null}
+        {paymentSettings?.operatorMismatch && paymentSettings?.suggestedWithdrawMode ? (
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">
+            <span className="text-destructive">
+              Réglage enregistré : {paymentSettings.operatorMismatch} Les versements sont bloqués tant qu'il n'est pas corrigé.
+            </span>
+            <Button type="button" size="sm" onClick={alignOperator} disabled={aligning || paymentSettingsSaving}>
+              {aligning ? "Correction..." : `Utiliser ${payoutModeLabel(paymentSettings.suggestedWithdrawMode)}`}
+            </Button>
+          </div>
+        ) : null}
         {paymentSettings ? (
           <div className="mt-3 text-xs text-muted-foreground">
             Configuration active pour {paymentSettings.partnerId || partnerId}.
