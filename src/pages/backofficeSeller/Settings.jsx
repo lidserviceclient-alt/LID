@@ -12,11 +12,18 @@ import {
   Upload,
   Clock,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  Wallet
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { updateMyPartnerPreferences } from '@/services/partnerBackofficePreferencesService';
-import { getMyPartnerSettingsCollection, updateMyPartnerSettings } from '@/services/partnerBackofficeSettingsService';
+import {
+  getMyPartnerSettingsCollection,
+  getMyPayoutSettings,
+  updateMyPartnerSettings,
+  updateMyPayoutSettings,
+} from '@/services/partnerBackofficeSettingsService';
+import { PAYOUT_MODE_OPTIONS, payoutModeForPhone, payoutModeLabel, payoutOperatorMismatch } from '@/utils/payoutOperator';
 import { uploadFile, uploadErrorMessage } from '@/services/fileStorageService';
 import { usePartnerBackofficeBootstrap } from '@/features/partnerBackoffice/PartnerBackofficeBootstrapContext';
 import { PartnerLogisticsPanel } from '@/components/partner/PartnerLogistics';
@@ -95,6 +102,43 @@ export default function Settings() {
     backgroundUrl: "",
     mainCategoryId: null,
   });
+
+  // Mode de retrait des versements : proposé d'après le numéro tant que le partenaire n'a pas choisi lui-même
+  const [payout, setPayout] = useState({ loaded: false, savedMode: "", mode: "", enabled: false, proposed: false });
+  const [payoutModeChosen, setPayoutModeChosen] = useState(false);
+
+  const applyPayoutSettings = (res) => {
+    const saved = res?.payoutWithdrawMode || "";
+    const proposed = res?.operatorMismatch && res?.suggestedWithdrawMode ? res.suggestedWithdrawMode : "";
+    setPayoutModeChosen(false);
+    setPayout({
+      loaded: true,
+      savedMode: saved,
+      mode: proposed || saved || res?.suggestedWithdrawMode || "",
+      enabled: Boolean(res?.payoutEnabled),
+      proposed: Boolean(proposed) || (!saved && Boolean(res?.suggestedWithdrawMode)),
+    });
+  };
+
+  const loadPayoutSettings = async () => {
+    try {
+      applyPayoutSettings(await getMyPayoutSettings());
+    } catch {
+      setPayout((p) => ({ ...p, loaded: false }));
+    }
+  };
+
+  const changePhone = (value) => {
+    setSettings((p) => ({ ...p, phoneNumber: value }));
+    if (!payoutModeChosen) {
+      const suggested = payoutModeForPhone(value);
+      if (suggested) {
+        setPayout((p) => ({ ...p, mode: suggested, proposed: suggested !== p.savedMode }));
+      }
+    }
+  };
+
+  const payoutMismatch = payout.loaded ? payoutOperatorMismatch(settings.phoneNumber, payout.mode) : "";
 
   const [prefs, setPrefs] = useState({
     stockThreshold: DEFAULT_STOCK_THRESHOLD,
@@ -189,6 +233,7 @@ export default function Settings() {
     }
     if (bootstrap?.settingsCollection) {
       applySettingsCollection(bootstrap.settingsCollection);
+      loadPayoutSettings();
       applyCategoriesCollection(bootstrap.categoriesCollection, bootstrap.settingsCollection?.settings?.mainCategoryId);
       setLoadingPage(false);
       setErrorMsg("");
@@ -196,13 +241,27 @@ export default function Settings() {
     }
     setLoadingPage(false);
     setErrorMsg("Impossible de charger les paramètres.");
+    // loadPayoutSettings ne lit que des setters : rechargé à chaque collection résolue, pas à chaque rendu
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bootstrap]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setErrorMsg("");
+    if (payoutMismatch) {
+      setErrorMsg(payoutMismatch);
+      setLoading(false);
+      return;
+    }
     try {
+      // Mode de retrait d'abord : il est vérifié contre le numéro saisi, que PUT /settings vérifie ensuite
+      if (payout.loaded && payout.mode && (payout.mode !== payout.savedMode || payout.proposed)) {
+        applyPayoutSettings(await updateMyPayoutSettings({
+          payoutWithdrawMode: payout.mode,
+          phoneNumber: settings.phoneNumber || null,
+        }));
+      }
       await updateMyPartnerSettings(compactPayload({
         firstName: settings.firstName,
         lastName: settings.lastName,
@@ -469,11 +528,46 @@ export default function Settings() {
                 <input 
                   type="tel" 
                   value={settings.phoneNumber}
-                  onChange={(e) => setSettings((p) => ({ ...p, phoneNumber: e.target.value }))}
+                  onChange={(e) => changePhone(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                 />
               </div>
             </div>
+            {payout.loaded ? (
+              <div className="md:col-span-2 rounded-xl border border-gray-100 bg-gray-50 p-4 space-y-2">
+                <div className="flex items-center gap-2">
+                  <Wallet className="text-orange-600" size={18} />
+                  <label htmlFor="payout-mode" className="text-sm font-medium text-gray-700">Réception de vos versements</label>
+                </div>
+                <p className="text-xs text-gray-500">
+                  LID vous verse vos ventes par mobile money sur le numéro ci-dessus. L'opérateur doit correspondre au
+                  numéro (01 Moov, 05 MTN, 07 Orange) ; Wave accepte tout numéro.
+                </p>
+                <select
+                  id="payout-mode"
+                  value={payout.mode}
+                  onChange={(e) => {
+                    setPayoutModeChosen(true);
+                    setPayout((p) => ({ ...p, mode: e.target.value, proposed: false }));
+                  }}
+                  className="w-full md:w-1/2 px-4 py-2 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                >
+                  {!payout.mode ? <option value="">Choisissez votre opérateur</option> : null}
+                  {PAYOUT_MODE_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+                {payout.proposed && !payoutModeChosen && payout.mode ? (
+                  <p className="text-xs text-amber-700">
+                    {payoutModeLabel(payout.mode)} proposé d'après votre numéro : enregistrez pour l'appliquer.
+                  </p>
+                ) : null}
+                {payoutMismatch ? <p className="text-xs text-red-600">{payoutMismatch}</p> : null}
+                {!payout.enabled ? (
+                  <p className="text-xs text-gray-500">Vos versements automatiques ne sont pas encore activés par LID.</p>
+                ) : null}
+              </div>
+            ) : null}
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-1">Adresse physique</label>
               <div className="relative">
