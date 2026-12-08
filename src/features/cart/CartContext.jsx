@@ -125,6 +125,22 @@ const mapServerCartToItems = (cart) => {
     .filter(Boolean);
 };
 
+/**
+ * Articles retirés par le serveur parce que la boutique de leur vendeur n'est plus ouverte (vendeur bloqué ou non
+ * validé) : le client est prévenu une fois (CartDto.unavailableItemsRemoved).
+ */
+const notifyUnavailableItemsRemoved = (cart) => {
+  const names = Array.isArray(cart?.unavailableItemsRemoved) ? cart.unavailableItemsRemoved.filter(Boolean) : [];
+  if (names.length === 0) return;
+  const list = names.slice(0, 3).join(", ") + (names.length > 3 ? "…" : "");
+  toast.warning(
+    names.length === 1
+      ? `« ${list} » a été retiré de votre panier : la boutique du vendeur n'est plus disponible.`
+      : `${names.length} articles ont été retirés de votre panier (${list}) : la boutique de leur vendeur n'est plus disponible.`,
+    { duration: 8000 }
+  );
+};
+
 const toServerPayload = (items) =>
   (Array.isArray(items) ? items : [])
     .map((item) => normalizeCartItem(item))
@@ -181,6 +197,7 @@ export function CartProvider({ children }) {
     try {
       const cart = await syncCustomerCart(customerId, payload);
       setCartItems(mapServerCartToItems(cart));
+      notifyUnavailableItemsRemoved(cart);
     } catch {
       // Keep optimistic local state, backend sync will retry on next mutation.
     }
@@ -250,12 +267,14 @@ export function CartProvider({ children }) {
         const merged = mergeItems(dbItems, localItems);
         const payloadKey = (items) =>
           JSON.stringify(toServerPayload(items).map((l) => `${l.itemType}|${l.articleId || ""}|${l.color || ""}|${l.size || ""}|${l.quantity}`).sort());
+        notifyUnavailableItemsRemoved(dbCart);
         if (payloadKey(merged) === payloadKey(dbItems)) {
           // Panier inchangé : aucune écriture inutile.
           setCartItems(dbItems);
         } else {
           const synced = await syncCustomerCart(customerId, toServerPayload(merged));
           setCartItems(mapServerCartToItems(synced));
+          notifyUnavailableItemsRemoved(synced);
         }
         saveLocalCartSnapshot([]);
       } catch {
@@ -385,6 +404,21 @@ export function CartProvider({ children }) {
     });
   };
 
+  /**
+   * Recharge le panier depuis le serveur (ex. commande refusée car un vendeur n'est plus disponible) : les articles
+   * devenus invisibles sont retirés et le client en est prévenu.
+   */
+  const refreshCart = useCallback(async () => {
+    if (!customerId) return;
+    try {
+      const cart = await getCustomerCart(customerId);
+      setCartItems(mapServerCartToItems(cart));
+      notifyUnavailableItemsRemoved(cart);
+    } catch {
+      // Réseau / session : l'état local est conservé.
+    }
+  }, [customerId]);
+
   const cartTotal = cartItems.reduce((total, item) => {
     const price = Number(item?.price);
     const qty = Number(item?.quantity);
@@ -402,6 +436,7 @@ export function CartProvider({ children }) {
         updateQuantity,
         clearCart,
         consumePurchasedItems,
+        refreshCart,
         cartTotal,
         cartCount,
         isCartHydrating,

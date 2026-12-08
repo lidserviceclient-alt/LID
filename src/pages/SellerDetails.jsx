@@ -82,6 +82,8 @@ export default function SellerDetails() {
         const status = collectionQuery.error?.response?.status;
         const message = `${collectionQuery.error?.response?.data?.errorMessage || collectionQuery.error?.response?.data?.message || collectionQuery.error?.message || ""}`.toLowerCase();
         if (status === 404 || message.includes("partner not found")) {
+            // Boutique inconnue, pas encore validée ou suspendue par LID : retour à la liste avec une explication.
+            toast.info("Cette boutique n'est pas disponible actuellement.");
             navigate("/sellers", { replace: true });
         }
     }, [collectionQuery.error, collectionQuery.isError, navigate]);

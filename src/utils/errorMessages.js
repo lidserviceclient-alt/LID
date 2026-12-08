@@ -36,6 +36,15 @@ const TECHNICAL_PATTERNS = [
   /json parse error|cannot (map|deserialize|construct|coerce)|deserializationfeature|FAIL_ON_|`\w+`/i,
 ];
 
+/** Connexion refusée : compte bloqué par l'administration LID. */
+export const ACCOUNT_BLOCKED_ERROR_KEY = 'ACCOUNT_BLOCKED';
+const ACCOUNT_BLOCKED_MESSAGE = "Votre compte est suspendu. Contactez l'équipe LID pour plus d'informations.";
+
+/** Code renvoyé quand un article appartient à une boutique fermée (vendeur bloqué ou pas encore validé par LID). */
+export const SELLER_UNAVAILABLE_ERROR_KEY = 'PARTNER_NOT_VERIFIED';
+const SELLER_UNAVAILABLE_MESSAGE =
+  "Un article de votre panier n'est plus disponible à la vente : la boutique du vendeur n'est pas ouverte actuellement. Retirez-le de votre panier pour continuer.";
+
 /** Code renvoyé par l'API quand le corps JSON est illisible (champ manquant, null ou mal formé). */
 export const INVALID_REQUEST_BODY = 'INVALID_REQUEST_BODY';
 
@@ -95,6 +104,8 @@ export function friendlyErrorMessage(err, fallback = 'Une erreur est survenue. V
   if (status === 429) return 'Trop de requêtes en peu de temps. Patientez un instant puis réessayez.';
   if (status >= 500) return 'Un problème est survenu de notre côté, réessayez dans un instant.';
   if (status === 401) return 'Votre session a expiré. Veuillez vous reconnecter.';
+  // Compte suspendu par LID (client ou vendeur bloqué) : message dédié, sans motif interne.
+  if (status === 403 && data?.errorKey === ACCOUNT_BLOCKED_ERROR_KEY) return ACCOUNT_BLOCKED_MESSAGE;
   if (status === 403) return "Vous n'avez pas l'autorisation d'effectuer cette action.";
   if (status === 404) return "Nous n'avons pas retrouvé l'élément demandé. Il a peut-être été supprimé ou n'est plus disponible.";
   if (!err?.response && (err?.code === 'ECONNABORTED' || /timeout/i.test(rawMessage))) {
@@ -104,6 +115,10 @@ export function friendlyErrorMessage(err, fallback = 'Une erreur est survenue. V
     return 'Connexion impossible. Vérifiez votre connexion internet et réessayez.';
   }
   if (status === 400 && data?.errorKey === INVALID_REQUEST_BODY) return invalidParamsMessage(data, fieldLabels);
+  // Article d'un vendeur bloqué ou non validé : message métier du serveur, ou message clair s'il est trop long.
+  if (data?.errorKey === SELLER_UNAVAILABLE_ERROR_KEY) {
+    return serverMessage && !isTechnicalMessage(serverMessage) ? `${serverMessage}`.trim() : SELLER_UNAVAILABLE_MESSAGE;
+  }
   if (allowServerMessage && status >= 400 && status < 500 && serverMessage && !isTechnicalMessage(serverMessage)) {
     return `${serverMessage}`.trim();
   }

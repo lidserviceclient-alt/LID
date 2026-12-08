@@ -14,7 +14,7 @@ import InternationalPhoneField from '@/components/InternationalPhoneField';
 import { isValidInternationalPhone, isValidMobileMoneyPhone } from '@/utils/phone';
 import { findMatchingAddress, formatAddressSummary, normalizeCustomerAddress, normalizeCustomerAddresses, pickPreferredAddress, splitFullName, toCustomerAddressPayload } from '@/utils/customerAddress';
 import { locateCurrentAddress } from '@/utils/geolocation';
-import { friendlyErrorMessage } from '@/utils/errorMessages';
+import { SELLER_UNAVAILABLE_ERROR_KEY, friendlyErrorMessage } from '@/utils/errorMessages';
 import { guessZoneCode, preselectableZone, readStoredZone, storeZone, useShippingZones, useZoneDetermination } from '@/services/shippingZoneService';
 import { ShippingBreakdown, ShippingZoneSelect, ZoneVerification } from '@/components/shipping/ShippingZone';
 import { useScrollLock } from '@/hooks/useScrollLock';
@@ -96,7 +96,7 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
   const [phoneTouched, setPhoneTouched] = useState(false);
   const [mobilePhoneTouched, setMobilePhoneTouched] = useState(false);
   const { data: appConfig } = useAppConfig();
-  const { clearCart } = useCart();
+  const { clearCart, refreshCart } = useCart();
   const vatRate = normalizeVatRate(appConfig?.vatPercent);
  
   const isCartCheckout = cartItems && cartItems.length > 0;
@@ -571,6 +571,8 @@ export default function CheckoutFlow({ isOpen, onClose, product, quantity, cartI
       }
       console.error('[Checkout] paiement en echec', err);
       toast.error(friendlyErrorMessage(err, "Le paiement n'a pas pu être lancé. Veuillez réessayer."));
+      // Vendeur devenu indisponible (bloqué) : le panier est rechargé, l'article en cause en est retiré.
+      if (err?.response?.data?.errorKey === SELLER_UNAVAILABLE_ERROR_KEY) refreshCart?.();
     }
   };
 
