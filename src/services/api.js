@@ -956,6 +956,32 @@ export const backofficeApi = {
     return request(`/api/v1/backoffice/partners?${params.toString()}`, signal ? { signal } : undefined);
   },
   partner: (id) => request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}`),
+  // Partenaires > liste : state = IN_PROGRESS | UNDER_REVIEW | VERIFIED | REJECTED | BLOCKED (vide = tous) ; sort = "submitted" (file des demandes)
+  partnersList: ({ page = 0, size = 20, q = "", state = "", sort = "" } = {}, { signal } = {}) => {
+    const params = new URLSearchParams({ page, size });
+    if (state) params.set("state", state);
+    if (sort) params.set("sort", sort);
+    if (q) params.set("q", q);
+    return request(`/api/v1/backoffice/partners?${params.toString()}`, signal ? { signal } : undefined);
+  },
+  partnerStatusCounts: (q = "", { signal } = {}) => {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    const query = params.toString();
+    return request(`/api/v1/backoffice/partners/status-counts${query ? `?${query}` : ""}`, signal ? { signal, skipDedupe: true } : { skipDedupe: true });
+  },
+  partnerProfile: (id, { signal } = {}) =>
+    request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/profile`, signal ? { signal, skipDedupe: true } : { skipDedupe: true }),
+  partnerProducts: (id, { status = "", page = 0, size = 10 } = {}, { signal } = {}) => {
+    const params = new URLSearchParams({ page, size });
+    if (status) params.set("status", status);
+    return request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/products?${params.toString()}`, signal ? { signal } : undefined);
+  },
+  // Blocage : motif obligatoire (10 caractères minimum) ; déblocage : commentaire facultatif. Réponse : la fiche à jour.
+  blockPartner: (id, reason) =>
+    request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/block`, { method: "POST", body: JSON.stringify({ reason }) }),
+  unblockPartner: (id, comment) =>
+    request(`/api/v1/backoffice/partners/${encodeURIComponent(id)}/unblock`, { method: "POST", body: JSON.stringify({ reason: comment || null }) }),
   // Partenaires > Reversements : taux globaux (fractions, 0.10 = 10 %)
   partnerCommissionSettings: () => request("/api/v1/backoffice/partners/commission-settings", { skipDedupe: true }),
   updatePartnerCommissionSettings: (payload) =>

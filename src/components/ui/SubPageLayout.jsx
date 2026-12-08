@@ -21,6 +21,7 @@ import { cn } from "../../utils/cn.js";
  *
  * - `path` : relatif à `basePath` ("overview") ou absolu ("/couriers"). "" = index de basePath.
  * - `end` : correspondance exacte de l'URL pour l'état actif (défaut : false, sauf path "").
+ * - `activeWhen(pathname)` (facultatif) : rend la section active pour d'autres URL (ex. fiche /partners/:id).
  * - ≥ lg : colonne de sections (repliable en icônes + infobulles) ; < lg : menu déroulant.
  */
 
@@ -40,7 +41,9 @@ export const findActiveSection = (sections, basePath, pathname) => {
   let bestLength = -1;
   for (const section of sections || []) {
     const target = resolveSectionPath(basePath, section.path);
-    const matches = current === target || (!section.end && section.path !== "" && current.startsWith(`${target}/`));
+    const matches = current === target
+      || (!section.end && section.path !== "" && current.startsWith(`${target}/`))
+      || Boolean(section.activeWhen?.(current));
     if (matches && target.length > bestLength) {
       best = section;
       bestLength = target.length;
@@ -101,6 +104,7 @@ function SectionBadge({ badge, collapsed }) {
  * Colonne de navigation seule (utilisable sans SubPageLayout).
  */
 export function SubPageNav({ sections, basePath, navLabel = "Sections", collapsed = false, onToggle, collapsible = true, className }) {
+  const { pathname } = useLocation();
   return (
     <nav aria-label={navLabel} className={cn("hidden lg:block", className)}>
       <div className="sticky top-20 space-y-2">
@@ -135,15 +139,18 @@ export function SubPageNav({ sections, basePath, navLabel = "Sections", collapse
                   to={to}
                   end={section.end ?? section.path === ""}
                   aria-label={collapsed ? section.label : undefined}
-                  className={({ isActive }) =>
-                    cn(
+                  className={({ isActive: navActive }) => {
+                    const isActive = navActive || Boolean(section.activeWhen?.(pathname));
+                    return cn(
                       "relative flex gap-3 rounded-lg text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       collapsed ? "items-center justify-center px-0 py-2.5" : "items-start px-3 py-2.5",
                       isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                    )
-                  }
+                    );
+                  }}
                 >
-                  {({ isActive }) => (
+                  {({ isActive: navActive }) => {
+                    const isActive = navActive || Boolean(section.activeWhen?.(pathname));
+                    return (
                     <>
                       {Icon ? <Icon className={cn("h-4 w-4 shrink-0", !collapsed && "mt-0.5")} aria-hidden="true" /> : null}
                       {collapsed ? null : (
@@ -159,7 +166,8 @@ export function SubPageNav({ sections, basePath, navLabel = "Sections", collapse
                       )}
                       {collapsed ? <SectionBadge badge={section.badge} collapsed /> : null}
                     </>
-                  )}
+                    );
+                  }}
                 </NavLink>
                 {collapsed ? (
                   <span

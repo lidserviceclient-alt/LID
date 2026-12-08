@@ -1,15 +1,96 @@
 import { getAuthenticatedUser } from "../../services/auth.js";
 
-export const STATUS_OPTIONS = [
-  { value: "ALL", label: "Tous" },
-  { value: "UNDER_REVIEW", label: "En revue" },
-  { value: "VERIFIED", label: "Approuvés" },
-  { value: "REJECTED", label: "Refusés" },
-  { value: "STEP_1_PENDING", label: "Étape 1" },
-  { value: "STEP_2_PENDING", label: "Étape 2" },
-  { value: "STEP_3_PENDING", label: "Étape 3" },
-  { value: "STEP_4_PENDING", label: "Étape 4" }
+/**
+ * États de gestion (filtre et onglets de la liste) : disjoints, le blocage prime sur le statut d'inscription.
+ * `countKey` : champ de GET /partners/status-counts.
+ */
+export const STATE_TABS = [
+  { value: "", label: "Tous", countKey: "all" },
+  { value: "VERIFIED", label: "Validés", countKey: "verified", hint: "Visibles sur le site" },
+  { value: "UNDER_REVIEW", label: "À vérifier", countKey: "underReview", hint: "Dossier soumis" },
+  { value: "IN_PROGRESS", label: "Inscription en cours", countKey: "inProgress" },
+  { value: "REJECTED", label: "Refusés", countKey: "rejected" },
+  { value: "BLOCKED", label: "Bloqués", countKey: "blocked", hint: "Masqués du site, connexion refusée" }
 ];
+
+export const STATE_VALUES = STATE_TABS.map((t) => t.value).filter(Boolean);
+
+/** Ancien paramètre ?status= (statut d'inscription) vers l'état de gestion : les liens existants restent valides. */
+export const legacyStatusToState = (status) => {
+  const s = `${status || ""}`.trim().toUpperCase();
+  if (!s || s === "ALL") return "";
+  if (s.startsWith("STEP_")) return "IN_PROGRESS";
+  return STATE_VALUES.includes(s) ? s : "";
+};
+
+export const stateUi = (state) => {
+  const s = `${state || ""}`.trim().toUpperCase();
+  if (s === "VERIFIED") return { label: "Validé", variant: "success" };
+  if (s === "UNDER_REVIEW") return { label: "À vérifier", variant: "warning" };
+  if (s === "REJECTED") return { label: "Refusé", variant: "destructive" };
+  if (s === "BLOCKED") return { label: "Bloqué", variant: "destructive" };
+  if (s === "IN_PROGRESS") return { label: "Inscription en cours", variant: "neutral" };
+  return { label: s || "-", variant: "outline" };
+};
+
+/** Étape d'inscription lisible (« Étape 2 sur 4 »), ou null hors inscription. */
+export const registrationStepLabel = (status) => {
+  const match = /^STEP_(\d)_PENDING$/.exec(`${status || ""}`.trim().toUpperCase());
+  return match ? `Étape ${match[1]} sur 4` : null;
+};
+
+export const partnerProfilePath = (partnerId, tab) =>
+  `/partners/${encodeURIComponent(partnerId)}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`;
+
+// Blocage : motif obligatoire (aligné sur le backend : 10 à 1000 caractères).
+export const BLOCK_REASON_MIN = 10;
+export const BLOCK_REASON_MAX = 1000;
+
+/** Message compréhensible pour une erreur de blocage / déblocage / chargement de fiche. */
+export const partnerActionErrorMessage = (err, fallback = "L'opération n'a pas abouti. Réessayez dans un instant.") => {
+  const key = err?.errorKey;
+  if (err?.status === 404) return "Ce partenaire n'existe plus ou son identifiant est incorrect.";
+  if (key === "PARTNER_BLOCK_REASON_REQUIRED" || key === "PARTNER_REASON_TOO_LONG") return err.message;
+  if (key === "PARTNER_ALREADY_BLOCKED") return "Ce partenaire a déjà été bloqué (peut-être par un autre administrateur). La fiche a été rechargée.";
+  if (key === "PARTNER_NOT_BLOCKED") return "Ce partenaire n'est plus bloqué (peut-être débloqué par un autre administrateur). La fiche a été rechargée.";
+  if (err?.message && !/^Request failed/.test(err.message)) return err.message;
+  return fallback;
+};
+
+/** Libellé d'un évènement de l'historique des décisions. */
+export const historyEventUi = (type) => {
+  const t = `${type || ""}`.trim().toUpperCase();
+  if (t === "BLOCKED") return { label: "Bloqué", variant: "destructive" };
+  if (t === "UNBLOCKED") return { label: "Débloqué", variant: "success" };
+  if (t === "VERIFIED") return { label: "Validé", variant: "success" };
+  if (t === "VERIFIED_WITH_OVERRIDE") return { label: "Validé avec dérogation", variant: "warning" };
+  if (t === "REJECTED") return { label: "Refusé", variant: "destructive" };
+  return { label: t || "-", variant: "outline" };
+};
+
+export const ARTICLE_STATUS_UI = {
+  ACTIVE: { label: "En ligne", variant: "success" },
+  DRAFT: { label: "Brouillon / désactivé", variant: "neutral" },
+  ARCHIVED: { label: "Archivé", variant: "outline" }
+};
+
+export const formatShortDate = (value) => {
+  if (!value) return "-";
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return "-";
+  return dt.toLocaleDateString("fr-FR");
+};
+
+/** « il y a 3 jours » (jours entiers), ou "" si la date est absente. */
+export const daysAgoLabel = (value) => {
+  if (!value) return "";
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return "";
+  const days = Math.floor((Date.now() - dt.getTime()) / 86400000);
+  if (days <= 0) return "aujourd'hui";
+  if (days === 1) return "hier";
+  return `il y a ${days} jours`;
+};
 
 export const PARTNER_SETTLEMENT_OPTIONS = [
   { value: "DEDUCT_SHIPPING_AND_RETURN_COST", label: "Facturation livraison (uniquement)" }

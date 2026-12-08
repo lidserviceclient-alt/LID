@@ -162,7 +162,11 @@ export default function Users() {
 
   const block = async (u) => {
     if (!u?.id) return;
-    const confirm = window.confirm("Bloquer cet utilisateur ?");
+    // Partenaire : le blocage masque aussi sa boutique et ses produits ; le motif ne se saisit que depuis sa fiche.
+    const isPartner = /partenaire|partner/i.test(`${u.role || ""}`);
+    const confirm = window.confirm(isPartner
+      ? "Bloquer ce partenaire sans motif ? Sa boutique et ses produits seront masqués du site et il ne pourra plus se connecter.\n\nPour enregistrer un motif, utilisez plutôt sa fiche (Partenaires > fiche > Statut et blocage)."
+      : "Bloquer cet utilisateur ?");
     if (!confirm) return;
     setBlockingId(u.id);
     setError("");

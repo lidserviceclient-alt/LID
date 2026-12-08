@@ -10,7 +10,8 @@ import SectionHeader from "../../components/ui/SectionHeader.jsx";
 import { Table, THead, TRow, TCell } from "../../components/ui/Table.jsx";
 import { backofficeApi } from "../../services/api.js";
 import PartnerPinPositionModal from "./components/PartnerPinPositionModal.jsx";
-import { displayOrderErrorMessage } from "./partnersUtils.js";
+import { Link } from "react-router-dom";
+import { displayOrderErrorMessage, partnerProfilePath } from "./partnersUtils.js";
 
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
 
@@ -139,7 +140,9 @@ export default function PartnerDisplayOrderPage() {
             {hiddenPinned.map((row) => (
               <li key={`hidden-${row.partnerId}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <div className="min-w-0">
-                  <div className="truncate font-semibold text-foreground">{rowName(row)}</div>
+                  <Link to={partnerProfilePath(row.partnerId, "status")} className="block truncate font-semibold text-foreground hover:text-primary hover:underline">
+                    {rowName(row)}
+                  </Link>
                   <div className="text-xs text-muted-foreground">
                     Position {row.pinnedPosition} · {row.blocked ? "bloqué" : "non validé"}
                   </div>

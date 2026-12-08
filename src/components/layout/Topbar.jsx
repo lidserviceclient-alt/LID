@@ -17,6 +17,7 @@ import Modal from "../ui/Modal.jsx";
 import Input from "../ui/Input.jsx";
 import Label from "../ui/Label.jsx";
 import GlobalSearchModal from "../search/GlobalSearchModal.jsx";
+import { isPartnerProfilePath } from "../../pages/partners/sections.js";
 import { clearAccessToken, getAuthenticatedUser } from "../../services/auth.js";
 import { backofficeApi } from "../../services/api.js";
 import { useNotificationsContext } from "../../contexts/NotificationsContext.jsx";
@@ -141,6 +142,20 @@ export default function Topbar({ onMenuClick }) {
       ];
     }
 
+    if (path.startsWith("/partners/requests")) {
+      return [
+        { label: "Partenaires", to: "/partners" },
+        { label: "Demandes à vérifier", to: null }
+      ];
+    }
+
+    if (isPartnerProfilePath(path)) {
+      return [
+        { label: "Partenaires", to: "/partners" },
+        { label: "Fiche partenaire", to: null }
+      ];
+    }
+
     if (path.startsWith("/returns/")) {
       const sec = path.startsWith("/returns/remboursements") ? "Remboursements" : path.startsWith("/returns/politique") ? "Politique de retour" : "Demandes";
       return [
@@ -227,6 +242,8 @@ export default function Topbar({ onMenuClick }) {
       { label: "Aller au Dashboard", keywords: ["dashboard", "accueil"], action: () => navigate("/") },
       { label: "Commandes", keywords: ["orders", "commandes"], action: () => navigate("/orders") },
       { label: "Partenaires", keywords: ["partners", "partenaires", "vendeurs"], action: () => navigate("/partners") },
+      { label: "Partenaires bloqués", keywords: ["partenaires bloqués", "bloquer", "suspendus", "vendeurs bloqués"], action: () => navigate("/partners?state=BLOCKED") },
+      { label: "Demandes partenaires à vérifier", keywords: ["demandes", "dossiers", "vérification", "validation partenaire"], action: () => navigate("/partners/requests") },
       { label: "Clients", keywords: ["customers", "clients"], action: () => navigate("/customers") },
       { label: "Produits", keywords: ["products", "produits"], action: () => navigate("/products") },
       { label: "Stocks", keywords: ["inventory", "stock"], action: () => navigate("/inventory") },

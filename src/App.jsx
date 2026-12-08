@@ -20,6 +20,8 @@ import PartnersManagementPage from "./pages/partners/PartnersManagementPage.jsx"
 import PartnerPaymentsPage from "./pages/partners/PartnerPaymentsPage.jsx";
 import PartnerCommissionPage from "./pages/partners/PartnerCommissionPage.jsx";
 import PartnerDisplayOrderPage from "./pages/partners/PartnerDisplayOrderPage.jsx";
+import PartnerRequestsPage from "./pages/partners/PartnerRequestsPage.jsx";
+import PartnerProfilePage from "./pages/partners/PartnerProfilePage.jsx";
 import Customers from "./pages/Customers.jsx";
 import Users from "./pages/Users.jsx";
 import UserDetail from "./pages/UserDetail.jsx";
@@ -108,6 +110,10 @@ export default function App() {
           {/* Ancienne URL de la sous-page Reversements : redirection de compatibilité */}
           <Route path="commission" element={<Navigate to="/partners/reversements" replace />} />
           <Route path="display-order" element={<PartnerDisplayOrderPage />} />
+          <Route path="requests" element={<PartnerRequestsPage />} />
+          <Route path="demandes" element={<Navigate to="/partners/requests" replace />} />
+          {/* Fiche partenaire (remplace l'ancienne fenêtre « Détails partenaire » de la liste) */}
+          <Route path=":partnerId" element={<PartnerProfilePage />} />
           <Route path="*" element={<Navigate to="/partners" replace />} />
         </Route>
         <Route path="/products" element={<Products />} />
