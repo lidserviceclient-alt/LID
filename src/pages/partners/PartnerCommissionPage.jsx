@@ -6,7 +6,7 @@ import SaveBar from "../settings/components/SaveBar.jsx";
 import { usePartnerCommission } from "./hooks/usePartnerCommission.js";
 
 /**
- * /partners/commission : réglages globaux appliqués à tous les partenaires (commission LID, frais de transaction).
+ * /partners/reversements (ancienne URL /partners/commission redirigée) : réglages globaux appliqués à tous les partenaires (commission LID, frais de transaction).
  * Anciennement /settings/reversements (redirigée ici). Les versements eux-mêmes sont dans /partners/payments.
  * Données : appel ciblé /partners/commission-settings (plus l'agrégation Paramètres).
  */
@@ -19,8 +19,8 @@ export default function PartnerCommissionPage() {
       <SettingsStatus error={error} success={success} />
 
       <SettingsCard
-        title="Commission et frais partenaires"
-        description="Montants retenus sur les ventes des partenaires avant reversement."
+        title="Reversements"
+        description="Commission LID et frais de transaction retenus sur les ventes des partenaires avant reversement."
       >
         <div className="grid gap-4 md:grid-cols-2">
           <SettingsField

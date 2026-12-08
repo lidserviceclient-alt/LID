@@ -10,7 +10,7 @@ const toForm = (dto) => ({
 const parsePercent = (raw) => Number(`${raw ?? ""}`.trim().replace(",", "."));
 
 /**
- * Partenaires > Commission et frais : appel ciblé GET / PUT /api/v1/backoffice/partners/commission-settings
+ * Partenaires > Reversements : appel ciblé GET / PUT /api/v1/backoffice/partners/commission-settings
  * (ni l'agrégation Paramètres, ni tout le profil boutique). Le PUT ne modifie que ces deux taux ; la réponse
  * remplace le formulaire, il n'y a pas d'autre cache front à invalider (règlements et fiches partenaires relisent
  * le taux côté serveur).
@@ -63,7 +63,7 @@ export function usePartnerCommission() {
         paymentFeePercent: fee / 100
       });
       setForm(toForm(saved));
-      setSuccess("Commission et frais sauvegardés.");
+      setSuccess("Réglages de reversement sauvegardés.");
     } catch (err) {
       setError(err?.message || "Impossible de sauvegarder la commission et les frais.");
     } finally {

@@ -61,7 +61,7 @@ const toShopForm = (cfg) => ({
 
 /**
  * Configuration boutique (`appConfig`) partagée par les pages Boutique, Retours (politique) et Livraison (note de livraison).
- * La commission et les frais partenaires n'en font plus partie : Partenaires > Commission et frais (endpoint dédié) ;
+ * La commission et les frais partenaires n'en font plus partie : Partenaires > Reversements (endpoint dédié) ;
  * l'API conserve ces deux taux quand ils sont absents du PUT /app-config.
  *
  * L'objet est TOUJOURS envoyé en entier à `updateAppConfig` : chaque page part des dernières

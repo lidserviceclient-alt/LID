@@ -104,7 +104,9 @@ export default function App() {
           <Route index element={<PartnersManagementPage />} />
           <Route path="payments" element={<PartnerPaymentsPage />} />
           <Route path="paiements" element={<Navigate to="/partners/payments" replace />} />
-          <Route path="commission" element={<PartnerCommissionPage />} />
+          <Route path="reversements" element={<PartnerCommissionPage />} />
+          {/* Ancienne URL de la sous-page Reversements : redirection de compatibilité */}
+          <Route path="commission" element={<Navigate to="/partners/reversements" replace />} />
           <Route path="display-order" element={<PartnerDisplayOrderPage />} />
           <Route path="*" element={<Navigate to="/partners" replace />} />
         </Route>
@@ -152,8 +154,8 @@ export default function App() {
         <Route path="/settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to={DEFAULT_SETTINGS_SECTION} replace />} />
           <Route path="boutique" element={<ShopSettings />} />
-          {/* Commission et frais déplacés dans Partenaires : redirection de compatibilité (liens/favoris) */}
-          <Route path="reversements" element={<Navigate to="/partners/commission" replace />} />
+          {/* Reversements déplacés dans Partenaires : redirection de compatibilité (liens/favoris) */}
+          <Route path="reversements" element={<Navigate to="/partners/reversements" replace />} />
           <Route path="retours-commissions" element={<Navigate to="/returns/politique" replace />} />
           <Route path="reseaux-sociaux" element={<SocialLinksSettings />} />
           <Route path="livreurs" element={<Navigate to="/couriers" replace />} />

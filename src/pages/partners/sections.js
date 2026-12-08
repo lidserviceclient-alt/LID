@@ -7,10 +7,10 @@ import { Landmark, ListOrdered, Percent, Store } from "lucide-react";
 export const PARTNERS_SECTIONS = [
   { key: "gestion", label: "Gestion", description: "Inscriptions, vérification et statuts.", icon: Store, path: "", end: true },
   { key: "paiements", label: "Paiements", description: "Reversements de tous les partenaires.", icon: Landmark, path: "payments" },
-  { key: "commission", label: "Commission et frais", description: "Commission LID et frais de transaction retenus avant reversement.", icon: Percent, path: "commission" },
+  { key: "reversements", label: "Reversements", description: "Commission LID et frais de transaction retenus avant reversement.", icon: Percent, path: "reversements" },
   { key: "ordre", label: "Ordre d'affichage", description: "Ordre des boutiques sur le site.", icon: ListOrdered, path: "display-order" }
 ];
 
 export const PARTNER_PAYMENTS_PATH = "/partners/payments";
-export const PARTNER_COMMISSION_PATH = "/partners/commission";
+export const PARTNER_COMMISSION_PATH = "/partners/reversements";
 export const PARTNER_DISPLAY_ORDER_PATH = "/partners/display-order";

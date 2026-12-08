@@ -127,10 +127,10 @@ export default function Topbar({ onMenuClick }) {
       ];
     }
 
-    if (path.startsWith("/partners/commission")) {
+    if (path.startsWith("/partners/reversements") || path.startsWith("/partners/commission")) {
       return [
         { label: "Partenaires", to: "/partners" },
-        { label: "Commission et frais", to: null }
+        { label: "Reversements", to: null }
       ];
     }
 
